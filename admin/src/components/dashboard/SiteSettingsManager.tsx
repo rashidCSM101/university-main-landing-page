@@ -10,8 +10,6 @@ import {
   BarChart2,
   Plus,
   Minus,
-  RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -34,8 +32,8 @@ export const SiteSettingsManager: React.FC = () => {
     siteName: 'WenClims — Weather & Climate Services',
     tagline: 'Attribution Science & Climate Forecasting in South Asia',
     contactEmail: 'wenclims@gmail.com',
-    contactPhone: '+92-333-5672483',
-    address: 'Islamabad / Quaid-i-Azam University',
+    contactPhone: '',
+    address: 'Islamabad, Pakistan',
     requireTotp: true,
     rateLimitMax: 5,
     sessionTimeoutMins: 15,
@@ -113,7 +111,7 @@ export const SiteSettingsManager: React.FC = () => {
           <p className="page-subtitle">Manage homepage hero statistics (Publications, Blogs, Excerpts, Documentaries &amp; Talk Shows), contact info, and SEO</p>
         </div>
 
-        <button onClick={handleSave} className="btn-teal" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.65rem 1.25rem' }}>
+        <button onClick={handleSave} disabled={loading} className="btn-teal" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.65rem 1.25rem' }}>
           <Save size={16} /> Save Changes
         </button>
       </div>

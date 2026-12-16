@@ -1,17 +1,20 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { api, setAccessToken } from '../services/api';
+import type { ApiError } from '../services/api';
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: 'super_admin' | 'admin' | 'member' | 'editor';
+  must_change_password?: boolean;
 }
 
 export const OBFUSCATED_ADMIN_PATH = '';
 
 interface AuthContextType {
   user: User | null;
+  loading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password?: string, totp?: string) => Promise<User>;
   logout: () => Promise<void>;
@@ -20,28 +23,60 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('wenclims_admin_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const isHydratingRef = useRef<boolean>(true);
+
+  // Purge any legacy localStorage tokens on mount & hydrate session from server via HttpOnly cookie
+  useEffect(() => {
+    try {
+      localStorage.removeItem('wenclims_admin_user');
+      localStorage.removeItem('wenclims_admin_token');
+    } catch {
+      // Ignore storage access errors in restricted browsing modes
     }
-    return null;
-  });
+
+    let cancelled = false;
+    isHydratingRef.current = true;
+
+    api
+      .getMe()
+      .then((res) => {
+        if (!cancelled) {
+          setUser(res?.user ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAccessToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          isHydratingRef.current = false;
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Listen for token expiry events dispatched by the API client
   useEffect(() => {
     const handleSessionExpired = (e: Event) => {
       const detail = (e as CustomEvent).detail;
+      setAccessToken(null);
       setUser(null);
-      localStorage.removeItem('wenclims_admin_user');
-      localStorage.removeItem('wenclims_admin_token');
-      // Redirect to login — use replace so back-button doesn't return to expired session
-      window.location.replace('/admin/login');
-      console.warn('Session expired:', detail?.message);
+
+      // Avoid full-page reload loops during initial hydration or when already on /login
+      const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+      if (!isHydratingRef.current && !normalizedPath.endsWith('/login')) {
+        window.location.replace('/admin/login');
+        console.warn('Session expired:', detail?.message);
+      }
     };
     window.addEventListener('sessionExpired', handleSessionExpired);
     return () => window.removeEventListener('sessionExpired', handleSessionExpired);
@@ -52,19 +87,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error('Please enter both email and password.');
     }
 
-    // Call live Express API endpoint
     try {
-      const response = await api.login({ email, password, totp });
-      setUser(response.user);
-      localStorage.setItem('wenclims_admin_user', JSON.stringify(response.user));
-      localStorage.setItem('wenclims_admin_token', response.token);
-      return response.user;
-    } catch (err: any) {
-      // Clear any previous token/user on login failure
+      const response = await api.login({
+        email,
+        password,
+        ...(totp ? { totp: totp.trim() } : {}),
+      });
+      setAccessToken(response.token || null);
+      const nextUser: User = {
+        ...response.user,
+        must_change_password: Boolean(response.must_change_password ?? response.user?.must_change_password),
+      };
+      setUser(nextUser);
+      return nextUser;
+    } catch (err: unknown) {
+      setAccessToken(null);
       setUser(null);
-      localStorage.removeItem('wenclims_admin_user');
-      localStorage.removeItem('wenclims_admin_token');
-      throw new Error(err?.message || 'Invalid email or password.');
+      const apiErr = err as ApiError;
+      if (apiErr?.requires_2fa) {
+        throw apiErr;
+      }
+      throw new Error(apiErr?.message || 'Invalid email or password.');
     }
   };
 
@@ -73,16 +116,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await api.logout();
     } catch {
       // Ignore network error on logout
+    } finally {
+      setAccessToken(null);
+      setUser(null);
     }
-    setUser(null);
-    localStorage.removeItem('wenclims_admin_user');
-    localStorage.removeItem('wenclims_admin_token');
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        loading,
         isAuthenticated: !!user,
         login,
         logout,

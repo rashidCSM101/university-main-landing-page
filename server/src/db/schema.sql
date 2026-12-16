@@ -8,16 +8,19 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- 1. Users Table (Authentication & RBAC)
 CREATE TABLE IF NOT EXISTS users (
-  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name          VARCHAR(255) NOT NULL,
-  email         VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  role          VARCHAR(50) NOT NULL,
-  totp_secret   VARCHAR(255),
-  is_active     BOOLEAN DEFAULT TRUE,
-  last_login    TIMESTAMPTZ,
-  created_at    TIMESTAMPTZ DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ DEFAULT NOW()
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name                 VARCHAR(255) NOT NULL,
+  email                VARCHAR(255) UNIQUE NOT NULL,
+  password_hash        VARCHAR(255) NOT NULL,
+  role                 VARCHAR(50) NOT NULL CHECK (role IN ('super_admin', 'admin', 'editor', 'member')),
+  totp_secret          VARCHAR(255),
+  last_totp_step       BIGINT,
+  token_version        INTEGER NOT NULL DEFAULT 0,
+  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active            BOOLEAN DEFAULT TRUE,
+  last_login           TIMESTAMPTZ,
+  created_at           TIMESTAMPTZ DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- 2. Media Items Table (Blogs, Documentaries, Podcasts, Talkshows, Print)
@@ -33,30 +36,36 @@ CREATE TABLE IF NOT EXISTS media_items (
   cover_image  TEXT,
   author_name  VARCHAR(255),
   author_id    UUID REFERENCES users(id) ON DELETE SET NULL,
+  co_authors   TEXT[] DEFAULT '{}',
   tags         TEXT[] DEFAULT '{}',
-  status       VARCHAR(50) DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+  status       VARCHAR(50) DEFAULT 'draft' CHECK (status IN ('draft', 'pending', 'published')),
   published_at TIMESTAMPTZ,
   created_at   TIMESTAMPTZ DEFAULT NOW(),
   updated_at   TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_unique_title_ci ON media_items (LOWER(TRIM(title)));
 
 -- 3. Publications Table (Peer-Reviewed Research & Reports)
 CREATE TABLE IF NOT EXISTS publications (
   id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   type           VARCHAR(50) NOT NULL CHECK (type IN ('peer-reviewed', 'report')),
   title          VARCHAR(500) NOT NULL,
-  author_name    VARCHAR(255),
+  author_name    TEXT,
+  author_id      UUID REFERENCES users(id) ON DELETE SET NULL,
   co_authors     TEXT[] DEFAULT '{}',
-  outlet_name    VARCHAR(255),
-  external_url   VARCHAR(1000),
+  outlet_name    TEXT,
+  external_url   TEXT,
   published_date DATE,
   abstract       TEXT,
-  thumbnail      VARCHAR(1000),
+  thumbnail      TEXT,
   tags           TEXT[] DEFAULT '{}',
-  status         VARCHAR(50) DEFAULT 'published' CHECK (status IN ('draft', 'published')),
+  status         VARCHAR(50) DEFAULT 'published' CHECK (status IN ('draft', 'pending', 'published')),
   created_at     TIMESTAMPTZ DEFAULT NOW(),
   updated_at     TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pubs_unique_title_ci ON publications (LOWER(TRIM(title)));
 
 -- 4. Projects Table (Regional Climate Projects & Initiatives)
 CREATE TABLE IF NOT EXISTS projects (
@@ -80,6 +89,7 @@ CREATE TABLE IF NOT EXISTS projects (
 -- 5. Team Members Table (Leadership, Policy, Data Modelling)
 CREATE TABLE IF NOT EXISTS team_members (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID REFERENCES users(id) ON DELETE SET NULL,
   name         VARCHAR(255) NOT NULL,
   slug         VARCHAR(255) UNIQUE NOT NULL,
   role         TEXT NOT NULL,
@@ -98,10 +108,10 @@ CREATE TABLE IF NOT EXISTS team_members (
 CREATE TABLE IF NOT EXISTS tools (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title        VARCHAR(255) NOT NULL,
-  sector       VARCHAR(50) CHECK (sector IN ('Climate', 'Meteo', 'Energy', 'Water')),
+  sector       TEXT,
   description  TEXT,
-  external_url VARCHAR(1000) NOT NULL,
-  thumbnail    VARCHAR(1000),
+  external_url TEXT NOT NULL,
+  thumbnail    TEXT,
   sort_order   INT DEFAULT 0,
   is_active    BOOLEAN DEFAULT TRUE,
   created_at   TIMESTAMPTZ DEFAULT NOW()
@@ -120,21 +130,37 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- =============================================================================
--- Initial Seed Data
--- =============================================================================
+-- 8. Contact Inquiries Table (Public Contact Form Submissions)
+CREATE TABLE IF NOT EXISTS contact_inquiries (
+  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name         VARCHAR(150) NOT NULL,
+  email        VARCHAR(255) NOT NULL,
+  subject      VARCHAR(250),
+  organization VARCHAR(200),
+  phone        VARCHAR(50),
+  message      TEXT NOT NULL,
+  ip_address   VARCHAR(64),
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
 
--- Seed Default Super Admin Account
--- NOTE: Change the default password immediately after first deployment
-INSERT INTO users (id, name, email, password_hash, role, is_active)
-VALUES (
-  'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-  'Mr. Rashid',
-  'rashid@wenclims.org',
-  '$2b$12$wKORAT1STEOisgxGZX2wseIKSpdhogKYSTK7FgDhF8O8WjRxvHxfq',
-  'super_admin',
-  TRUE
-) ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash;
+-- 9. System & Site Settings Tables
+CREATE TABLE IF NOT EXISTS system_settings (
+  key        VARCHAR(255) PRIMARY KEY,
+  value      JSONB NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  setting_key   VARCHAR(255) PRIMARY KEY,
+  setting_value JSONB NOT NULL,
+  updated_at    TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =============================================================================
+-- Initial Sample Content Seed Data
+-- NOTE: Super Admin accounts are NOT seeded via hardcoded SQL credentials.
+-- Run `src/db/seedAdmin.ts` with SUPER_ADMIN_EMAIL & SUPER_ADMIN_PASSWORD set in env.
+-- =============================================================================
 
 -- Seed Sample Blogs & Media
 INSERT INTO media_items (title, slug, type, body, excerpt, author_name, tags, status, published_at)
@@ -161,7 +187,7 @@ VALUES
   'published',
   NOW()
 )
-ON CONFLICT (slug) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- Seed Sample Publications
 INSERT INTO publications (title, type, author_name, outlet_name, external_url, published_date, abstract, tags, status)
@@ -187,7 +213,8 @@ VALUES
   'Policy recommendations and vulnerable community impact assessments for heatwaves and extreme flood preparedness.',
   ARRAY['Policy', 'Resilience', 'Adaptation'],
   'published'
-);
+)
+ON CONFLICT DO NOTHING;
 
 -- Seed Sample Tools
 INSERT INTO tools (title, sector, description, external_url, sort_order, is_active)
@@ -196,4 +223,3 @@ VALUES
 ('Indus Hydrological Predictor', 'Water', 'Streamflow and reservoir inflow forecasting interface.', 'https://pakclimtool.com/water', 2, TRUE),
 ('Solar & Wind Energy Atlas', 'Energy', 'Renewable energy potential mapping across South Asian regions.', 'https://pakclimtool.com/energy', 3, TRUE)
 ON CONFLICT DO NOTHING;
-

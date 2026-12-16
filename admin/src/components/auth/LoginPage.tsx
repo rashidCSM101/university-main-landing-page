@@ -7,8 +7,10 @@ import {
   Sparkles,
   Eye,
   EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth, OBFUSCATED_ADMIN_PATH } from '../../hooks/useAuth';
+import type { ApiError } from '../../services/api';
 import gsap from 'gsap';
 
 import logoImg from '../../assets/logo.png';
@@ -16,6 +18,8 @@ import logoImg from '../../assets/logo.png';
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
+  const [requires2fa, setRequires2fa] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -52,20 +56,35 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsLoading(true);
 
+    if (!email || !password) {
+      setError('Please enter your email and password.');
+      return;
+    }
+
+    if (requires2fa && !totp.trim()) {
+      setError('Please enter the 6-digit verification code from your authenticator app.');
+      return;
+    }
+
+    setIsLoading(true);
     try {
-      if (email && password) {
-        await login(email, password);
-        setIsLoading(false);
-        navigate(OBFUSCATED_ADMIN_PATH || '/', { replace: true });
-      } else {
-        setIsLoading(false);
-        setError('Please enter your email and password.');
-      }
-    } catch (err: any) {
+      const loggedInUser = await login(email, password, requires2fa ? totp.trim() : undefined);
       setIsLoading(false);
-      setError(err?.message || 'Authentication failed. Please check your credentials.');
+      if (loggedInUser?.must_change_password) {
+        navigate(`${OBFUSCATED_ADMIN_PATH}/my-profile`, { replace: true });
+      } else {
+        navigate(OBFUSCATED_ADMIN_PATH || '/', { replace: true });
+      }
+    } catch (err: unknown) {
+      setIsLoading(false);
+      const apiErr = err as ApiError;
+      if (apiErr?.requires_2fa) {
+        setRequires2fa(true);
+        setError('Two-factor authentication is enabled on this account. Enter your 6-digit authenticator code to continue.');
+      } else {
+        setError(apiErr?.message || 'Authentication failed. Please check your credentials.');
+      }
     }
   };
 
@@ -273,6 +292,65 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Optional 2FA Verification Code Field */}
+              {requires2fa && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                    <label style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0B1E3D' }}>
+                      2FA Authenticator Code
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequires2fa(false);
+                        setTotp('');
+                        setError('');
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#00A3A3',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Change account
+                    </button>
+                  </div>
+                  <div style={{ position: 'relative' }}>
+                    <ShieldCheck
+                      size={18}
+                      color="#00C8C8"
+                      style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      autoComplete="one-time-code"
+                      autoFocus
+                      required
+                      placeholder="Enter 6-digit TOTP code"
+                      value={totp}
+                      onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className="input-field"
+                      style={{
+                        paddingLeft: '2.75rem',
+                        height: '46px',
+                        fontSize: '1rem',
+                        letterSpacing: '0.25em',
+                        fontWeight: 700,
+                        borderRadius: '12px',
+                        border: '1.5px solid #00C8C8',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Submit Button */}
               <button
                 type="submit"
@@ -296,7 +374,7 @@ export const LoginPage: React.FC = () => {
                   <span>Authenticating...</span>
                 ) : (
                   <>
-                    <span>Login</span>
+                    <span>{requires2fa ? 'Verify & Sign In' : 'Login'}</span>
                     <ArrowRight size={18} />
                   </>
                 )}

@@ -1,4 +1,4 @@
-import FacultyDirectoryPage from './FacultyDirectoryPage';
+import TeamDirectoryPage from './TeamDirectoryPage';
 
-export const TeamPage = FacultyDirectoryPage;
-export default FacultyDirectoryPage;
+export const TeamPage = TeamDirectoryPage;
+export default TeamDirectoryPage;

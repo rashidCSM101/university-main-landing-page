@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { Plus, Edit2, Trash2, Wrench, Upload, Image as ImageIcon } from 'lucide-react';
+import { Plus, Edit2, Trash2, Upload, Image as ImageIcon, AlertTriangle } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { useToast } from '../../context/ToastContext';
 import { compressImage, formatBytes } from '../../utils/imageCompressor';
+import { sanitizeAdminUrl } from '../../utils/url';
 
 export const ToolsManager: React.FC = () => {
   const toast = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -25,13 +27,13 @@ export const ToolsManager: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.getAdminTools();
-      setItems(data);
-    } catch {
-      setItems([
-        { id: '1', title: 'PakClim Weather Tool', sector: 'Meteo', description: 'Weather visualization platform', external_url: 'https://pakclimtool.com', is_active: true },
-      ]);
+      setItems(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setItems([]);
+      setError(err?.message || 'Failed to load sector tools.');
     } finally {
       setLoading(false);
     }
@@ -41,12 +43,19 @@ export const ToolsManager: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const safeExternalUrl = sanitizeAdminUrl(formData.external_url, { allowRelative: false, allowMailto: false });
+    if (!safeExternalUrl) {
+      toast.error('Invalid Tool URL', 'Please enter a valid http:// or https:// URL.');
+      return;
+    }
+
+    const payload = { ...formData, external_url: safeExternalUrl };
     try {
       if (formData.id) {
-        await api.updateTool(formData.id, formData);
+        await api.updateTool(formData.id, payload);
         toast.success('Tool updated successfully!');
       } else {
-        await api.createTool(formData);
+        await api.createTool(payload);
         toast.success('Tool created successfully!');
       }
       setIsEditing(false);
@@ -90,6 +99,8 @@ export const ToolsManager: React.FC = () => {
     setIsEditing(true);
   };
 
+  const isThumbnailDataImage = Boolean(formData.thumbnail && formData.thumbnail.startsWith('data:image'));
+
   return (
     <div className="admin-content">
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -101,6 +112,32 @@ export const ToolsManager: React.FC = () => {
           <Plus size={18} /> New Tool Link
         </button>
       </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {isEditing && (
         <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem', background: '#fff', border: '2px solid #00C8C8' }}>
@@ -157,7 +194,7 @@ export const ToolsManager: React.FC = () => {
                   <Upload size={15} /> Upload Tool Image
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     style={{ display: 'none' }}
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -187,15 +224,20 @@ export const ToolsManager: React.FC = () => {
 
               <input
                 type="text"
-                value={
-                  formData.thumbnail && formData.thumbnail.startsWith('data:image')
-                    ? '[Device Image File Loaded Successfully]'
-                    : formData.thumbnail || ''
-                }
-                onChange={(e) => setFormData({ ...formData, thumbnail: e.target.value })}
+                value={isThumbnailDataImage ? '' : formData.thumbnail || ''}
+                disabled={isThumbnailDataImage}
+                onChange={(e) => {
+                  if (!isThumbnailDataImage) {
+                    setFormData({ ...formData, thumbnail: e.target.value });
+                  }
+                }}
                 className="input-field"
-                style={{ paddingLeft: '1rem', marginTop: '0.5rem', background: '#fff' }}
-                placeholder="https://... or upload tool image from device"
+                style={{ paddingLeft: '1rem', marginTop: '0.5rem', background: isThumbnailDataImage ? '#F1F5F9' : '#fff' }}
+                placeholder={
+                  isThumbnailDataImage
+                    ? 'Device image uploaded (click Remove below to paste a web URL instead)'
+                    : 'https://... or upload tool image from device'
+                }
               />
 
               {formData.thumbnail && (
@@ -264,9 +306,16 @@ export const ToolsManager: React.FC = () => {
                     <span className="badge badge-teal">{item.sector}</span>
                   </td>
                   <td style={{ padding: '0.875rem 1rem', color: '#009A9A' }}>
-                    <a href={item.external_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
-                      {item.external_url}
-                    </a>
+                    {(() => {
+                      const safeUrl = sanitizeAdminUrl(item.external_url, { allowRelative: false, allowMailto: false });
+                      return safeUrl ? (
+                        <a href={safeUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>
+                          {safeUrl}
+                        </a>
+                      ) : (
+                        <span style={{ color: '#94A3B8' }}>{item.external_url || 'Invalid URL'}</span>
+                      );
+                    })()}
                   </td>
                   <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
                     <button onClick={() => openEdit(item)} className="topbar-btn" style={{ display: 'inline-flex', marginRight: '0.4rem' }}>

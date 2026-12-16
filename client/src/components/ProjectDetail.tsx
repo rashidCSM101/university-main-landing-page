@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { fetchProjectBySlug } from '../services/api';
+import { sanitizeHttpUrl } from '../utils/url';
+import { NotFound } from './shared/NotFound';
 import {
   ArrowLeft,
   Calendar,
@@ -33,6 +35,7 @@ export interface ProjectDetailData {
   dataStreams: string[];
   outcomes: string[];
   thumbnail: string;
+  pdf_url?: string;
 }
 
 const projectsDatabase: Record<string, ProjectDetailData> = {
@@ -151,11 +154,246 @@ const projectsDatabase: Record<string, ProjectDetailData> = {
   },
 };
 
-// Aliases for map ISO codes (pk-1, pk-2, bd-1, etc.)
+// Aliases for map ISO codes (Pakistan)
 projectsDatabase['pk-1'] = projectsDatabase['1'];
 projectsDatabase['pk-2'] = projectsDatabase['2'];
 projectsDatabase['pk-3'] = projectsDatabase['3'];
 projectsDatabase['pk-4'] = projectsDatabase['4'];
+
+// Regional & International Partner Projects linked from ProjectsMapChart
+projectsDatabase['bd-1'] = {
+  id: 'bd-1',
+  title: 'Ganges-Brahmaputra Coastal Storm Surge Telemetry',
+  funder_name: 'European Union Climate Action',
+  funder_code: 'EU-BD-2024',
+  region: 'Bay of Bengal & Ganges-Brahmaputra Delta, Bangladesh',
+  status: 'active',
+  start_date: 'Jan 2024',
+  end_date: 'Dec 2026',
+  leadInstitution: 'Bangladesh Meteorological Department (BMD) & WenClims',
+  overview: 'High-resolution hydrodynamic modeling of tropical cyclone storm surges along the Bay of Bengal coastline to strengthen coastal early warning telemetry and deltaic flood resilience.',
+  problemStatement: 'Intensifying Bay of Bengal cyclones combined with sea-level rise threaten low-lying mangrove and agricultural communities across the Ganges-Brahmaputra delta.',
+  objectives: [
+    'Coupled storm-surge and tidal hydrodynamic modeling for vulnerable coastal districts.',
+    'Generate early warning coastal inundation maps for mangrove delta zones.',
+    'Integrate real-time cyclone track ensembles with BMD emergency advisories.',
+  ],
+  dataStreams: [
+    'ERA5 Wind & Mean Sea-Level Pressure Reanalysis',
+    'Bay of Bengal Tide Gauge & Coastal Buoy Telemetry',
+    'Sentinel-1 SAR Coastal Inundation Mapping',
+  ],
+  outcomes: [
+    'Early warning coastal inundation maps for mangrove delta zones.',
+    'Operational storm-surge forecasting guidance for coastal authorities.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['bd-2'] = {
+  id: 'bd-2',
+  title: 'Sundarbans Salinity Intrusion & Agricultural Adaptation',
+  funder_name: 'Global Environment Facility (GEF)',
+  funder_code: 'GEF-BD-2023',
+  region: 'Sundarbans Coastal Belt, Bangladesh',
+  status: 'completed',
+  start_date: 'Mar 2023',
+  end_date: 'Oct 2025',
+  leadInstitution: 'Bangladesh Meteorological Department (BMD) & WenClims',
+  overview: 'Assessing sea-level rise and dry-season streamflow deficits on soil and surface-water salinity across the Sundarbans agricultural belt, supporting salt-tolerant crop adaptation.',
+  problemStatement: 'Progressive saltwater intrusion degrades arable land and freshwater aquifers in coastal Bangladesh, reducing staple rice yields and threatening rural livelihoods.',
+  objectives: [
+    'Map seasonal soil and surface-water salinity gradients across coastal sub-districts.',
+    'Evaluate agronomic performance of salt-tolerant rice cultivars under future climate scenarios.',
+    'Deploy community-accessible salinity sensor networks and adaptation toolkits.',
+  ],
+  dataStreams: [
+    'Coastal River Salinity & Conductivity Sensor Networks',
+    'Landsat & Sentinel Multispectral Crop Stress Imagery',
+    'CMIP6 Regional Sea-Level & Precipitation Projections',
+  ],
+  outcomes: [
+    'Community adaptive farming toolkits and salinity sensor networks.',
+    'Salinity vulnerability zoning atlas for coastal agriculture planners.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['np-1'] = {
+  id: 'np-1',
+  title: 'Transboundary Koshi & Gandaki River Basin Telemetry',
+  funder_name: 'ICIMOD & Swiss Development Cooperation',
+  funder_code: 'ICIMOD-NP-2025',
+  region: 'Koshi & Gandaki Headwaters, Nepal',
+  status: 'active',
+  start_date: 'Jan 2025',
+  end_date: 'Dec 2027',
+  leadInstitution: 'ICIMOD, Department of Hydrology Nepal & WenClims',
+  overview: 'Installing real-time streamflow gauges and precipitation telemetry across high Himalayan river headwaters to improve transboundary flash-flood forecasting across the Koshi and Gandaki basins.',
+  problemStatement: 'Cloudburst events and rapid snowmelt in steep Himalayan catchments trigger destructive flash floods with short lead times for downstream settlements.',
+  objectives: [
+    'Expand high-altitude automated precipitation and river-stage monitoring.',
+    'Develop cross-border flash-flood early warning communication protocols.',
+    'Validate satellite rainfall estimates against mountain gauge observations.',
+  ],
+  dataStreams: [
+    'High-Altitude Automated Weather & River Stage Telemetry',
+    'GPM IMERG Satellite Precipitation Products',
+    'WRF Convective-Permitting Himalayan Rainfall Ensembles',
+  ],
+  outcomes: [
+    'Cross-border flash flood early warning communication protocol.',
+    'Open-access transboundary hydrometeorological telemetry dashboard.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['lk-1'] = {
+  id: 'lk-1',
+  title: 'South Asian Coastal Ecosystem Risk & Coral Bleaching',
+  funder_name: 'UN Environment Programme (UNEP)',
+  funder_code: 'UNEP-LK-2024',
+  region: 'Southern Indian Ocean & Sri Lanka Coast',
+  status: 'active',
+  start_date: 'Apr 2024',
+  end_date: 'Dec 2026',
+  leadInstitution: 'Department of Meteorology Sri Lanka & WenClims',
+  overview: 'Monitoring sea-surface temperature anomalies and marine heatwave persistence across the southern Indian Ocean to deliver early coral bleaching alerts and coastal ecosystem risk guidance.',
+  problemStatement: 'Accelerating Indian Ocean warming drives recurring marine heatwaves that trigger severe coral bleaching and disrupt coastal fisheries.',
+  objectives: [
+    'Track real-time Degree Heating Weeks (DHW) and marine heatwave anomalies.',
+    'Produce seasonal marine heatwave outlooks for reef conservation agencies.',
+    'Assess coastal ecosystem vulnerability under 1.5°C and 2°C warming pathways.',
+  ],
+  dataStreams: [
+    'NOAA Coral Reef Watch & OISST Sea-Surface Temperature Telemetry',
+    'Copernicus Marine Service Ocean Reanalysis',
+    'Indian Ocean Dipole (IOD) & ENSO Teleconnection Indices',
+  ],
+  outcomes: [
+    'Marine heatwave alert telemetry & coral reef protection atlas.',
+    'Regional coastal marine climate advisory framework.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['de-1'] = {
+  id: 'de-1',
+  title: 'German-Pakistan Atmospheric Physics & Supercomputing Exchange',
+  funder_name: 'German Academic Exchange Service (DAAD) & DFG',
+  funder_code: 'DAAD-DFG-2024',
+  region: 'Potsdam, Germany & Islamabad, Pakistan',
+  status: 'active',
+  start_date: 'Feb 2024',
+  end_date: 'Dec 2027',
+  leadInstitution: 'Potsdam Institute for Climate Impact Research (PIK) & WenClims',
+  overview: 'Joint high-resolution Earth System Model (ESM) atmospheric simulations and visiting-scientist exchange advancing South Asian monsoon dynamics and climate impact attribution.',
+  problemStatement: 'Coarse global climate models struggle to resolve complex Himalayan orography and convective monsoon extremes across South Asia.',
+  objectives: [
+    'Run convection-permitting regional climate ensembles on HPC infrastructure.',
+    'Build automated scientific data pipelines between PIK and WenClims researchers.',
+    'Support bilateral visiting scientist fellowships and joint peer-reviewed publications.',
+  ],
+  dataStreams: [
+    'CMIP6 & HighResMIP Earth System Model Ensembles',
+    'Convection-Permitting Regional Atmospheric Model Outputs',
+    'ERA5 Multi-Level Atmospheric Reanalysis',
+  ],
+  outcomes: [
+    'High-performance computing cluster data pipeline & visiting scientist program.',
+    'Joint peer-reviewed studies on South Asian monsoon extremes.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['gb-1'] = {
+  id: 'gb-1',
+  title: 'Rapid Extreme Event Attribution Science Protocol',
+  funder_name: 'UK Foreign, Commonwealth & Development Office (FCDO)',
+  funder_code: 'FCDO-WWA-2023',
+  region: 'United Kingdom & South Asia',
+  status: 'active',
+  start_date: 'Sep 2023',
+  end_date: 'Aug 2026',
+  leadInstitution: 'UK Met Office, Imperial College London & WenClims',
+  overview: 'Establishing rapid extreme event attribution workflows capable of quantifying anthropogenic climate fingerprints within days of major heatwaves and flood disasters across South Asia.',
+  problemStatement: 'Policymakers and the public need timely, scientifically rigorous answers on the role of climate change immediately following high-impact weather disasters.',
+  objectives: [
+    'Operationalize WWA-aligned statistical and dynamical attribution protocols.',
+    'Deliver rapid attribution studies within 7–14 days of major regional extremes.',
+    'Translate attribution findings into accessible media and policy communication briefs.',
+  ],
+  dataStreams: [
+    'Multi-Model CMIP6 & CORDEX South Asia Climate Ensembles',
+    'Station Observational Records & Gridded Precipitation Datasets',
+    'Non-Stationary Extreme Value (GEV) Statistical Attribution Pipelines',
+  ],
+  outcomes: [
+    'Peer-reviewed rapid attribution studies and climate communication briefs.',
+    'Regional rapid attribution capacity across South Asian climate institutes.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=1200&q=80',
+};
+
+projectsDatabase['us-1'] = {
+  id: 'us-1',
+  title: 'NASA Earth Observation Telemetry & MODIS Vegetation Health',
+  funder_name: 'NASA SERVIR Global Initiative',
+  funder_code: 'NASA-SERVIR-2024',
+  region: 'United States & Indus River Basin',
+  status: 'active',
+  start_date: 'Jan 2024',
+  end_date: 'Dec 2027',
+  leadInstitution: 'NASA SERVIR, NOAA Earth System Research Lab & WenClims',
+  overview: 'Ingesting NASA TERRA and AQUA satellite Earth observation streams to deliver near-real-time drought, vegetation health, and soil moisture telemetry across the Indus Basin.',
+  problemStatement: 'Agricultural regions in South Asia face intensifying flash droughts and soil moisture deficits that require continuous satellite monitoring for timely irrigation and food-security planning.',
+  objectives: [
+    'Automate MODIS NDVI and SMAP soil-moisture ingestion for Indus sub-basins.',
+    'Calibrate satellite drought severity indices against ground agricultural reports.',
+    'Publish open-access vegetation health and drought risk telemetry feeds.',
+  ],
+  dataStreams: [
+    'NASA TERRA & AQUA MODIS Vegetation Indices (NDVI / EVI)',
+    'NASA SMAP Root-Zone Soil Moisture Telemetry',
+    'NOAA Climate Prediction Center Precipitation Anomalies',
+  ],
+  outcomes: [
+    'Daily satellite vegetation health index and drought risk telemetry API.',
+    'Seasonal agricultural drought bulletins for provincial irrigation agencies.',
+  ],
+  thumbnail: 'https://images.unsplash.com/photo-1530587191325-3db32d826c18?auto=format&fit=crop&w=1200&q=80',
+};
+
+const normalizeApiProject = (data: any, fallbackId: string): ProjectDetailData => ({
+  id: data.slug || data.id?.toString() || fallbackId,
+  title: data.title,
+  funder_name: data.funder_name || 'International Climate Partner',
+  funder_code: data.funder_code || `WCS-PRJ-${String(data.id || fallbackId).substring(0, 6)}`,
+  region: data.region || 'South Asia & Indus Basin',
+  status: (['active', 'completed', 'upcoming'].includes(String(data.status || '').toLowerCase())
+    ? String(data.status).toLowerCase()
+    : 'active') as ProjectDetailData['status'],
+  start_date: data.start_date || '2025',
+  end_date: data.end_date || 'Present',
+  leadInstitution: data.leadInstitution || data.lead_institution || 'WenClims Research Directorate',
+  overview:
+    data.overview ||
+    data.description ||
+    'Climate attribution, risk assessment, and resilience research initiative led by Weather and Climate Services (WenClims).',
+  problemStatement:
+    data.problemStatement ||
+    data.problem_statement ||
+    'Regional climate variability and extreme weather hazards require high-resolution observational and modeling evidence to guide adaptation policy.',
+  objectives: Array.isArray(data.objectives) ? data.objectives : [],
+  dataStreams: Array.isArray(data.dataStreams)
+    ? data.dataStreams
+    : Array.isArray(data.activities)
+    ? data.activities
+    : [],
+  outcomes: Array.isArray(data.outcomes) ? data.outcomes : [],
+  thumbnail: sanitizeHttpUrl(data.thumbnail || data.cover_image) || heroBgFallback,
+  pdf_url: sanitizeHttpUrl(data.pdf_url) || undefined,
+});
 
 const ProjectDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -163,29 +401,42 @@ const ProjectDetail = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     window.scrollTo(0, 0);
     setLoading(true);
 
-    if (id && projectsDatabase[id]) {
-      setProject(projectsDatabase[id]);
+    if (!id) {
+      setProject(null);
       setLoading(false);
-    } else if (id) {
-      fetchProjectBySlug(id)
-        .then((data) => {
-          if (data && data.title) {
-            setProject(data);
-          } else {
-            setProject(projectsDatabase['1']);
-          }
-        })
-        .catch(() => {
-          setProject(projectsDatabase['1']);
-        })
-        .finally(() => setLoading(false));
-    } else {
-      setProject(projectsDatabase['1']);
-      setLoading(false);
+      return;
     }
+
+    fetchProjectBySlug(id)
+      .then((data) => {
+        if (cancelled) return;
+        if (data && data.title) {
+          setProject(normalizeApiProject(data, id));
+        } else if (projectsDatabase[id]) {
+          setProject(projectsDatabase[id]);
+        } else {
+          setProject(null);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        if (projectsDatabase[id]) {
+          setProject(projectsDatabase[id]);
+        } else {
+          setProject(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   if (loading) {
@@ -200,18 +451,7 @@ const ProjectDetail = () => {
   }
 
   if (!project) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-        <div className="text-center bg-white p-8 rounded-3xl shadow-xl border border-gray-200 max-w-md">
-          <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-gray-900 mb-2">Project Not Found</h2>
-          <p className="text-gray-500 text-sm mb-6">The requested climate research project could not be located.</p>
-          <Link to="/projects" className="btn-primary text-sm">
-            Back to All Projects
-          </Link>
-        </div>
-      </div>
-    );
+    return <NotFound />;
   }
 
   return (
@@ -324,26 +564,28 @@ const ProjectDetail = () => {
               </div>
 
               {/* Research Objectives */}
-              <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
-                <div className="inline-flex items-center gap-2 text-xs font-bold text-[#48b302] uppercase tracking-wider">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Core Research Objectives</span>
-                </div>
-                <h2 className="text-2xl font-heading font-bold text-gray-900">Deliverables &amp; Targets</h2>
-                <div className="space-y-4">
-                  {project.objectives.map((obj, i) => (
-                    <div key={i} className="flex items-start gap-3.5 p-4 rounded-2xl bg-gray-50 border border-gray-100">
-                      <div className="w-7 h-7 rounded-xl bg-[#48b302]/10 text-[#48b302] flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
-                        0{i + 1}
+              {Array.isArray(project.objectives) && project.objectives.length > 0 && (
+                <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold text-[#48b302] uppercase tracking-wider">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Core Research Objectives</span>
+                  </div>
+                  <h2 className="text-2xl font-heading font-bold text-gray-900">Deliverables &amp; Targets</h2>
+                  <div className="space-y-4">
+                    {project.objectives.map((obj, i) => (
+                      <div key={i} className="flex items-start gap-3.5 p-4 rounded-2xl bg-gray-50 border border-gray-100">
+                        <div className="w-7 h-7 rounded-xl bg-[#48b302]/10 text-[#48b302] flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
+                          0{i + 1}
+                        </div>
+                        <p className="text-gray-700 text-sm font-medium leading-relaxed">{obj}</p>
                       </div>
-                      <p className="text-gray-700 text-sm font-medium leading-relaxed">{obj}</p>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Data Streams & Methodology */}
-              {project.dataStreams && project.dataStreams.length > 0 && (
+              {Array.isArray(project.dataStreams) && project.dataStreams.length > 0 && (
                 <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
                   <div className="inline-flex items-center gap-2 text-xs font-bold text-indigo-600 uppercase tracking-wider">
                     <Layers className="w-4 h-4" />
@@ -397,20 +639,32 @@ const ProjectDetail = () => {
 
                 {/* Call to Action Buttons */}
                 <div className="space-y-3 pt-2">
-                  <a
-                    href="/contact"
+                  <Link
+                    to="/contact"
                     className="w-full flex items-center justify-center gap-2 py-3 px-5 bg-[#48b302] text-white font-bold rounded-xl hover:bg-teal-700 transition-colors text-sm shadow-md"
                   >
                     <span>Request Collaboration</span>
                     <ArrowRight className="w-4 h-4" />
-                  </a>
-                  <a
-                    href="/contact"
-                    className="w-full flex items-center justify-center gap-2 py-3 px-5 bg-gray-100 text-gray-800 font-semibold rounded-xl hover:bg-gray-200 transition-colors text-xs"
-                  >
-                    <Download className="w-4 h-4 text-gray-600" />
-                    <span>Download Policy Brief (PDF)</span>
-                  </a>
+                  </Link>
+                  {project.pdf_url ? (
+                    <a
+                      href={project.pdf_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full flex items-center justify-center gap-2 py-3 px-5 bg-gray-100 text-gray-800 font-semibold rounded-xl hover:bg-gray-200 transition-colors text-xs"
+                    >
+                      <Download className="w-4 h-4 text-gray-600" />
+                      <span>Download Policy Brief (PDF)</span>
+                    </a>
+                  ) : (
+                    <Link
+                      to="/contact"
+                      className="w-full flex items-center justify-center gap-2 py-3 px-5 bg-gray-100 text-gray-800 font-semibold rounded-xl hover:bg-gray-200 transition-colors text-xs"
+                    >
+                      <FileText className="w-4 h-4 text-gray-600" />
+                      <span>Request Policy Brief</span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

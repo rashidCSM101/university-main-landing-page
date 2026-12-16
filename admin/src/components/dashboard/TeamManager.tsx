@@ -17,15 +17,14 @@ import {
   Globe,
   GraduationCap,
   Github,
-  BookOpen,
   User,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
 import { compressImage, formatBytes } from '../../utils/imageCompressor';
+import { sanitizeAdminUrl } from '../../utils/url';
 
 // ─── Credentials Popup Modal ──────────────────────────────────────────────────
 interface CredentialsModalProps {
@@ -40,8 +39,12 @@ const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, name, email
   const [copied, setCopied] = useState(false);
   if (!isOpen) return null;
 
+  const portalUrl = `${window.location.origin}/admin/`;
+
   const handleCopy = () => {
-    navigator.clipboard.writeText(`Team Member Account Created!\n\nName: ${name}\nLogin URL: https://hex-byte.tech/admin/\nEmail: ${email}\nTemporary Password: ${password}`);
+    navigator.clipboard
+      .writeText(`Team Member Account Created!\n\nName: ${name}\nLogin URL: ${portalUrl}\nEmail: ${email}\nTemporary Password: ${password}`)
+      .catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -64,7 +67,7 @@ const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, name, email
         <div style={{ background: '#F0F9F9', border: '1.5px solid #00C8C8', borderRadius: '14px', padding: '1.25rem', marginBottom: '1.25rem' }}>
           <div style={{ marginBottom: '0.85rem' }}>
             <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#6B7A95', textTransform: 'uppercase', marginBottom: '0.2rem' }}>Admin Portal URL</div>
-            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0B1E3D' }}>https://hex-byte.tech/admin/</div>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0B1E3D' }}>{portalUrl}</div>
           </div>
           <div style={{ marginBottom: '0.85rem' }}>
             <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#6B7A95', textTransform: 'uppercase', marginBottom: '0.2rem' }}>Login Email</div>
@@ -244,7 +247,8 @@ export const TeamManager: React.FC = () => {
     const normalizeUrl = (url?: string) => {
       if (!url || !url.trim()) return '';
       const trimmed = url.trim();
-      return /^(https?:|\/\/|mailto:|tel:)/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) || trimmed.startsWith('/') ? trimmed : `https://${trimmed}`;
+      return sanitizeAdminUrl(candidate, { allowRelative: false, allowMailto: false }) || '';
     };
 
     const social_links = {
@@ -615,7 +619,7 @@ export const TeamManager: React.FC = () => {
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: '#0B1E3D', color: '#fff', fontWeight: 700, padding: '0.6rem 1.2rem', borderRadius: '0.75rem', cursor: 'pointer', fontSize: '0.825rem', width: 'fit-content', boxShadow: '0 4px 12px rgba(11,30,61,0.2)' }}>
                           <Upload size={15} />
                           <span>Choose Photo from Device</span>
-                          <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
+                          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImageUpload} style={{ display: 'none' }} />
                         </label>
                         {formData.photo && (
                           <button
@@ -627,7 +631,28 @@ export const TeamManager: React.FC = () => {
                           </button>
                         )}
                       </div>
-                      <input type="text" placeholder="Or paste direct image URL (https://...)" value={formData.photo} onChange={(e) => setFormData({ ...formData, photo: e.target.value })} className="input-field" style={{ paddingLeft: '0.85rem', fontSize: '0.825rem' }} />
+                      {(() => {
+                        const isPhotoDataUrl = typeof formData.photo === 'string' && formData.photo.startsWith('data:image');
+                        return (
+                          <input
+                            type="text"
+                            placeholder={
+                              isPhotoDataUrl
+                                ? 'Device photo uploaded (click Remove Photo to paste a URL instead)'
+                                : 'Or paste direct image URL (https://...)'
+                            }
+                            value={isPhotoDataUrl ? '' : formData.photo || ''}
+                            disabled={isPhotoDataUrl}
+                            onChange={(e) => {
+                              if (!isPhotoDataUrl) {
+                                setFormData({ ...formData, photo: e.target.value });
+                              }
+                            }}
+                            className="input-field"
+                            style={{ paddingLeft: '0.85rem', fontSize: '0.825rem', background: isPhotoDataUrl ? '#F1F5F9' : '#fff' }}
+                          />
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

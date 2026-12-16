@@ -3,7 +3,6 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { fetchFromAPI } from '../services/api';
 
 // Vite static asset imports — images in client/assets/images/
 import img1 from '../../assets/images/1.webp?url';
@@ -68,33 +67,6 @@ const Hero = () => {
   const [isHovered, setIsHovered] = useState(false);
   const timerRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isAnimating = useRef(false);
-
-  // Dynamic stats state fetched from backend
-  const [statsList, setStatsList] = useState([
-    { value: '23', label: 'Publications' },
-    { value: '25+', label: 'Blogs' },
-    { value: '30+', label: 'Excerpts' },
-    { value: '20+', label: 'Documentaries & Talk shows' },
-  ]);
-
-  useEffect(() => {
-    fetchFromAPI<any>('/stats')
-      .then((data) => {
-        if (data && Array.isArray(data.stats) && data.stats.length > 0) {
-          setStatsList(data.stats);
-        } else if (data && data.papers) {
-          setStatsList([
-            { value: data.papers, label: 'Publications' },
-            { value: data.projects, label: 'Blogs' },
-            { value: data.team, label: 'Excerpts' },
-            { value: data.funders, label: 'Documentaries & Talk shows' },
-          ]);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-
 
   // ── GSAP: entry animation for text content ──────────────────────────────
   const animateContent = useCallback((dir: 1 | -1 = 1) => {
@@ -225,15 +197,6 @@ const Hero = () => {
         });
       }
 
-      // Floating animation on hero badge
-      gsap.to('.hero-badge-float', {
-        y: -4,
-        duration: 2.2,
-        repeat: -1,
-        yoyo: true,
-        ease: 'sine.inOut',
-      });
-
       // Scroll indicator fade & pulse
       gsap.from('.hero-scroll-indicator', {
         opacity: 0,
@@ -324,25 +287,10 @@ const Hero = () => {
 
         <div ref={contentRef} className="w-full max-w-[68rem]">
 
-          {/* Tag pill */}
-          <div className="hero-badge-float flex items-center space-x-3 mb-6">
-            <span className="w-8 h-px" style={{ background: slide.accent }} />
-            <span
-              className="text-xs font-semibold uppercase tracking-[0.22em] px-3 py-1 rounded-full border"
-              style={{
-                color: slide.accent,
-                borderColor: `${slide.accent}55`,
-                background: `${slide.accent}12`,
-              }}
-            >
-              {slide.tag}
-            </span>
-          </div>
-
           {/* Heading */}
           <h1 className="text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-heading font-bold text-white leading-tight mb-6">
-            {slide.heading}{' '}
-            <span className="relative inline-block">
+            <span className="block">{slide.heading}</span>
+            <span className="relative inline-block mt-1">
               <span style={{ color: slide.accent }}>{slide.highlight}</span>
               <svg
                 className="absolute -bottom-2 left-0 w-full"
@@ -375,32 +323,6 @@ const Hero = () => {
               <span>{slide.cta.label}</span>
               <ArrowRight className="ml-2 w-5 h-5 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link to="/contact" className="btn-outline group flex items-center">
-              <span>Get in Touch</span>
-              <ArrowRight className="ml-2 w-4 h-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </div>
-
-          {/* Stats bar */}
-          <div className="flex flex-wrap items-center gap-6 md:gap-8 mt-12 pt-8 border-t border-white/20">
-            {statsList.map((s, i) => (
-              <div key={i} className="flex items-center gap-6 md:gap-8">
-                <div>
-                  <div
-                    className="text-2xl md:text-3xl font-bold font-heading tracking-tight"
-                    style={{ color: i === 3 ? slide.accent : 'white' }}
-                  >
-                    {s.value}
-                  </div>
-                  <div className="text-white/70 text-[11px] font-semibold uppercase tracking-wider mt-0.5">
-                    {s.label}
-                  </div>
-                </div>
-                {i < statsList.length - 1 && (
-                  <div className="w-px h-8 bg-white/20 hidden sm:block" />
-                )}
-              </div>
-            ))}
           </div>
         </div>
       </div>

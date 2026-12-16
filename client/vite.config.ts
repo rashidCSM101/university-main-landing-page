@@ -8,10 +8,9 @@ export default defineConfig({
   base: '/',
 
   server: {
-    host: '0.0.0.0',
+    host: 'localhost',
     port: 5173,
     strictPort: true,
-    allowedHosts: true,
 
     // Dev proxy: frontend calls /api/... → Express on :5000
     // Prevents CORS issues in dev. In production, Nginx handles this.

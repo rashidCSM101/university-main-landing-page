@@ -4,11 +4,8 @@ import {
   Plus,
   Edit2,
   Trash2,
-  BookOpen,
-  Search,
   CheckCheck,
   Clock,
-  CheckCircle2,
   Users,
   UserCheck,
   X,
@@ -16,6 +13,7 @@ import {
   UserPlus,
   Upload,
   Image as ImageIcon,
+  AlertTriangle,
 } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { useAuth } from '../../hooks/useAuth';
@@ -29,6 +27,7 @@ export const PublicationsManager: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
   const [registeredMembers, setRegisteredMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -52,17 +51,17 @@ export const PublicationsManager: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [pubs, team] = await Promise.all([
         api.getAdminPublications(),
         api.getAdminTeam().catch(() => []),
       ]);
-      setItems(pubs);
-      setRegisteredMembers(team);
-    } catch {
-      setItems([
-        { id: '1', type: 'peer-reviewed', title: 'Extreme Precipitation Attribution over the Indus Basin', author_name: 'Dr. Rashid Hussain', outlet_name: 'Journal of Climate Dynamics', published_date: '2025-04-15', status: 'published' },
-      ]);
+      setItems(Array.isArray(pubs) ? pubs : []);
+      setRegisteredMembers(Array.isArray(team) ? team : []);
+    } catch (err: any) {
+      setItems([]);
+      setError(err?.message || 'Failed to load publications.');
     } finally {
       setLoading(false);
     }
@@ -73,7 +72,7 @@ export const PublicationsManager: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const leadAuthor = selectedAuthors[0] || formData.author_name || user?.name || 'Dr. Rashid Hussain';
+      const leadAuthor = selectedAuthors[0] || formData.author_name || user?.name || 'Author';
       const coAuthors = selectedAuthors.slice(1);
 
       const payload = {
@@ -122,7 +121,7 @@ export const PublicationsManager: React.FC = () => {
   };
 
   const openCreate = () => {
-    const defaultAuthor = user?.name || (registeredMembers[0]?.name) || 'Dr. Rashid Hussain';
+    const defaultAuthor = user?.name || (registeredMembers[0]?.name) || 'Author';
     setSelectedAuthors([defaultAuthor]);
     setCustomAuthorInput('');
     setFormData({
@@ -147,7 +146,7 @@ export const PublicationsManager: React.FC = () => {
         ? item.co_authors.split(',').map((s: string) => s.trim()).filter(Boolean)
         : [];
     const all = [item.author_name, ...co].filter(Boolean);
-    setSelectedAuthors(all.length > 0 ? all : [user?.name || 'Dr. Rashid Hussain']);
+    setSelectedAuthors(all.length > 0 ? all : [user?.name || 'Author']);
     setCustomAuthorInput('');
     setFormData({ ...item, thumbnail: item.thumbnail || '' });
     setIsEditing(true);
@@ -180,6 +179,8 @@ export const PublicationsManager: React.FC = () => {
     setSelectedAuthors([name, ...rest]);
   };
 
+  const isThumbnailDataImage = Boolean(formData.thumbnail && formData.thumbnail.startsWith('data:image'));
+
   return (
     <div className="admin-content">
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -191,6 +192,32 @@ export const PublicationsManager: React.FC = () => {
           <Plus size={18} /> New Publication
         </button>
       </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {isEditing && (
         <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem', background: '#fff', border: '2px solid #00C8C8', borderRadius: '20px' }}>
@@ -434,7 +461,7 @@ export const PublicationsManager: React.FC = () => {
                   <Upload size={15} /> Upload Cover from Device
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     style={{ display: 'none' }}
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -465,15 +492,20 @@ export const PublicationsManager: React.FC = () => {
 
               <input
                 type="text"
-                value={
-                  formData.thumbnail && formData.thumbnail.startsWith('data:image')
-                    ? '[Device Image File Loaded Successfully]'
-                    : formData.thumbnail || ''
-                }
-                onChange={(e) => setFormData({ ...formData, thumbnail: e.target.value })}
+                value={isThumbnailDataImage ? '' : formData.thumbnail || ''}
+                disabled={isThumbnailDataImage}
+                onChange={(e) => {
+                  if (!isThumbnailDataImage) {
+                    setFormData({ ...formData, thumbnail: e.target.value });
+                  }
+                }}
                 className="input-field"
-                style={{ paddingLeft: '1rem', marginTop: '0.5rem', background: '#fff' }}
-                placeholder="https://... or upload report cover above"
+                style={{ paddingLeft: '1rem', marginTop: '0.5rem', background: isThumbnailDataImage ? '#F1F5F9' : '#fff' }}
+                placeholder={
+                  isThumbnailDataImage
+                    ? 'Device image uploaded (click Remove below to paste a web URL instead)'
+                    : 'https://... or upload report cover above'
+                }
               />
 
               {formData.thumbnail && (
@@ -551,7 +583,7 @@ export const PublicationsManager: React.FC = () => {
                       <span className="badge badge-teal" style={{ textTransform: 'capitalize' }}>{item.type}</span>
                     </td>
                     <td style={{ padding: '0.875rem 1rem', color: '#1E293B' }}>
-                      <div style={{ fontWeight: 600 }}>{item.author_name || 'Dr. Rashid'}</div>
+                      <div style={{ fontWeight: 600 }}>{item.author_name || 'Author'}</div>
                       {co.length > 0 && (
                         <div style={{ fontSize: '0.725rem', color: '#64748B', marginTop: '2px' }}>
                           + {co.join(', ')}

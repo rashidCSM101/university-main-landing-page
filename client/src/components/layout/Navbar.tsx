@@ -164,10 +164,10 @@ export const Navbar = () => {
           <div className="hidden lg:flex items-center space-x-4">
             <Link
               to="/contact"
-              className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md ${
+              className={`px-5 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider transition-all shadow-sm ${
                 isLightNav
-                  ? 'bg-[#48b302] text-gray-950 hover:bg-[#3ea002]'
-                  : 'bg-[#00C8C8] text-gray-950 hover:bg-teal-400 shadow-teal-900/30'
+                  ? 'bg-white text-[#0B1E3D] border-2 border-[#0B1E3D] hover:bg-[#0B1E3D] hover:text-white'
+                  : 'bg-white text-[#0B1E3D] border border-white hover:bg-gray-100'
               }`}
             >
               Get in Touch
@@ -217,7 +217,7 @@ export const Navbar = () => {
               <Link
                 to="/contact"
                 onClick={closeMenu}
-                className="block w-full py-3 text-center bg-[#48b302] text-gray-950 font-bold text-sm rounded-xl hover:bg-[#3ea002] transition-all shadow-md"
+                className="block w-full py-3 text-center bg-white text-[#0B1E3D] border-2 border-[#0B1E3D] font-bold text-sm rounded-lg hover:bg-[#0B1E3D] hover:text-white transition-all shadow-sm"
               >
                 Get in Touch
               </Link>

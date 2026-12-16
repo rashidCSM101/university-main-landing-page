@@ -5,7 +5,7 @@ import { Quote, Star, ChevronLeft, ChevronRight } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const testimonials = [
+const endorsements = [
   {
     id: 1,
     name: 'Dr. Tariq Hassan',
@@ -35,11 +35,11 @@ const testimonials = [
   },
 ];
 
-const Testimonials = () => {
+export const PartnerEndorsements = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const testimonialCardRef = useRef<HTMLDivElement>(null);
+  const endorsementCardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -82,21 +82,21 @@ const Testimonials = () => {
 
   // Smooth slide transition on quote change
   useEffect(() => {
-    if (testimonialCardRef.current) {
+    if (endorsementCardRef.current) {
       gsap.fromTo(
-        testimonialCardRef.current,
+        endorsementCardRef.current,
         { opacity: 0, y: 15 },
         { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }
       );
     }
   }, [currentIndex]);
 
-  const nextTestimonial = () => {
-    setCurrentIndex((prev) => (prev + 1) % testimonials.length);
+  const nextEndorsement = () => {
+    setCurrentIndex((prev) => (prev + 1) % endorsements.length);
   };
 
-  const prevTestimonial = () => {
-    setCurrentIndex((prev) => (prev - 1 + testimonials.length) % testimonials.length);
+  const prevEndorsement = () => {
+    setCurrentIndex((prev) => (prev - 1 + endorsements.length) % endorsements.length);
   };
 
   return (
@@ -108,7 +108,7 @@ const Testimonials = () => {
             <div className="flex items-center space-x-3 mb-4">
               <div className="decorative-line"></div>
               <span className="text-primary font-semibold uppercase tracking-wider text-sm">
-                Testimonials
+                Partner Endorsements
               </span>
             </div>
 
@@ -117,8 +117,8 @@ const Testimonials = () => {
               <span className="text-[#48b302]">Partner Feedback</span>
             </h2>
 
-            {/* Testimonial Card */}
-            <div ref={testimonialCardRef} className="relative bg-gray-50 rounded-2xl p-8 md:p-10 border border-gray-100 shadow-sm">
+            {/* Endorsement Card */}
+            <div ref={endorsementCardRef} className="relative bg-gray-50 rounded-2xl p-8 md:p-10 border border-gray-100 shadow-sm">
               {/* Quote Icon */}
               <div className="absolute top-6 right-6">
                 <Quote className="w-12 h-12 text-primary/20" />
@@ -126,21 +126,21 @@ const Testimonials = () => {
 
               {/* Rating */}
               <div className="flex space-x-1 mb-4">
-                {[...Array(testimonials[currentIndex].rating)].map((_, i) => (
+                {[...Array(endorsements[currentIndex].rating)].map((_, i) => (
                   <Star key={i} className="w-5 h-5 text-yellow-400 fill-yellow-400" />
                 ))}
               </div>
 
               {/* Content */}
               <p className="text-gray-600 text-lg leading-relaxed mb-6">
-                "{testimonials[currentIndex].content}"
+                "{endorsements[currentIndex].content}"
               </p>
 
               {/* Author */}
               <div className="flex items-center space-x-4">
                 <img
-                  src={testimonials[currentIndex].image}
-                  alt={testimonials[currentIndex].name}
+                  src={endorsements[currentIndex].image}
+                  alt={endorsements[currentIndex].name}
                   loading="lazy"
                   width={300}
                   height={300}
@@ -148,10 +148,10 @@ const Testimonials = () => {
                 />
                 <div>
                   <h4 className="font-semibold text-gray-900">
-                    {testimonials[currentIndex].name}
+                    {endorsements[currentIndex].name}
                   </h4>
                   <p className="text-gray-500 text-sm">
-                    {testimonials[currentIndex].role}
+                    {endorsements[currentIndex].role}
                   </p>
                 </div>
               </div>
@@ -159,21 +159,21 @@ const Testimonials = () => {
               {/* Navigation */}
               <div className="flex items-center space-x-3 mt-6">
                 <button
-                  onClick={prevTestimonial}
-                  aria-label="Previous testimonial"
+                  onClick={prevEndorsement}
+                  aria-label="Previous endorsement"
                   className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:bg-[#48b302] hover:border-[#48b302] hover:text-white transition-colors"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <button
-                  onClick={nextTestimonial}
-                  aria-label="Next testimonial"
+                  onClick={nextEndorsement}
+                  aria-label="Next endorsement"
                   className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:bg-[#48b302] hover:border-[#48b302] hover:text-white transition-colors"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
                 <span className="text-gray-500 ml-4 font-semibold text-sm">
-                  {currentIndex + 1} / {testimonials.length}
+                  {currentIndex + 1} / {endorsements.length}
                 </span>
               </div>
             </div>
@@ -194,7 +194,7 @@ const Testimonials = () => {
               <div className="testimonial-float-card absolute -bottom-6 -left-6 bg-white rounded-2xl shadow-2xl p-6 border border-gray-100">
                 <div className="flex items-center space-x-3">
                   <div className="flex -space-x-3">
-                    {testimonials.slice(0, 3).map((t, i) => (
+                    {endorsements.slice(0, 3).map((t, i) => (
                       <img
                         key={i}
                         src={t.image}
@@ -222,4 +222,4 @@ const Testimonials = () => {
   );
 };
 
-export default Testimonials;
+export default PartnerEndorsements;

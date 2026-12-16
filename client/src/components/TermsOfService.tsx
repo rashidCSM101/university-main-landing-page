@@ -60,7 +60,7 @@ const TermsOfService = () => {
               <p className="text-white/70 text-lg max-w-2xl">
                 Please review these Terms of Service governing your access to and use of Weather and Climate Services (WenClims) website and climate intelligence resources.
               </p>
-              <p className="text-xs text-white/50 mt-4">Last Updated: February 2026</p>
+              <p className="text-xs text-white/50 mt-4">Last Updated: December 11, 2026</p>
             </div>
           </div>
         </div>
@@ -127,9 +127,28 @@ const TermsOfService = () => {
               <h2 className="text-2xl font-heading font-bold text-gray-900 mb-4">8. Contact Us</h2>
               <div className="bg-gray-50 rounded-xl p-6 text-gray-600 space-y-2">
                 <p><strong>Weather and Climate Services (WenClims)</strong></p>
-                <p>88, Lane 2, Lake View Lanes (LVL), Korang Road, Bani Gala, Islamabad, Pakistan</p>
-                <p>Email: wenclims@gmail.com</p>
-                <p>Phone: +92-333-5672483</p>
+                <p>
+                  <a
+                    href="https://www.google.com/maps/place/Weather+and+Climate+Services+(WCS),+Pakistan/@33.7237107,73.1663995,19.5z/data=!4m6!3m5!1s0x38dfc1282f3343af:0x4f93dd2b90ec43cb!8m2!3d33.7233344!4d73.1660049!16s%2Fg%2F11pzs7bmrr?entry=ttu&g_ep=EgoyMDI1MDMxMC4wIKXMDSoASAFQAw%3D%3D"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-primary underline underline-offset-2"
+                  >
+                    88, Lane 2, Lake View Lane, Korang Road, Bani Gala, Islamabad, Pakistan
+                  </a>
+                </p>
+                <p>
+                  Email:{' '}
+                  <a href="mailto:wenclims@gmail.com" className="hover:text-primary underline underline-offset-2">
+                    wenclims@gmail.com
+                  </a>
+                </p>
+                <p>
+                  Phone:{' '}
+                  <a href="tel:+923335672483" className="hover:text-primary underline underline-offset-2">
+                    +92-333-5672483
+                  </a>
+                </p>
               </div>
             </div>
 

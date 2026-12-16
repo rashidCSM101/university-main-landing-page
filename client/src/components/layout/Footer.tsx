@@ -118,15 +118,26 @@ export const Footer = () => {
               <ul className="space-y-3 text-sm text-gray-400">
                 <li className="flex items-start space-x-3">
                   <MapPin className="w-5 h-5 text-[#00C8C8] flex-shrink-0 mt-0.5" />
-                  <span>Islamabad, Pakistan</span>
+                  <a
+                    href="https://www.google.com/maps/place/Weather+and+Climate+Services+(WCS),+Pakistan/@33.7237107,73.1663995,19.5z/data=!4m6!3m5!1s0x38dfc1282f3343af:0x4f93dd2b90ec43cb!8m2!3d33.7233344!4d73.1660049!16s%2Fg%2F11pzs7bmrr?entry=ttu&g_ep=EgoyMDI1MDMxMC4wIKXMDSoASAFQAw%3D%3D"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#00C8C8] transition-colors leading-relaxed"
+                  >
+                    88, Lane 2, Lake View Lane, Korang Road, Bani Gala, Islamabad, Pakistan
+                  </a>
                 </li>
                 <li className="flex items-center space-x-3">
                   <Phone className="w-5 h-5 text-[#00C8C8] flex-shrink-0" />
-                  <span className="font-mono text-xs">+92 51 9260100</span>
+                  <a href="tel:+923335672483" className="font-mono text-xs hover:text-[#00C8C8] transition-colors">
+                    +92-333-5672483
+                  </a>
                 </li>
                 <li className="flex items-center space-x-3">
                   <Mail className="w-5 h-5 text-[#00C8C8] flex-shrink-0" />
-                  <span className="font-mono text-xs">info@wenclims.org</span>
+                  <a href="mailto:wenclims@gmail.com" className="font-mono text-xs hover:text-[#00C8C8] transition-colors">
+                    wenclims@gmail.com
+                  </a>
                 </li>
               </ul>
             </div>

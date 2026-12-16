@@ -13,8 +13,11 @@ import {
   Check,
   BookOpen,
   ChevronRight,
+  ExternalLink,
 } from 'lucide-react';
 import { fetchMediaItems, fetchMediaItemBySlug } from '../../services/api';
+import { sanitizeEmbedUrl, sanitizeHttpUrl } from '../../utils/url';
+import { NotFound } from '../shared/NotFound';
 
 export const MediaReaderPage = () => {
   const { slug, id } = useParams<{ slug?: string; id?: string }>();
@@ -41,6 +44,7 @@ export const MediaReaderPage = () => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     window.scrollTo(0, 0);
     const identifier = id || slug;
     setLoading(true);
@@ -59,18 +63,20 @@ export const MediaReaderPage = () => {
     };
 
     if (!identifier) {
-      setItem(fallbackDefault);
+      setItem(null);
       setLoading(false);
       return;
     }
 
     fetchMediaItemBySlug(identifier)
       .then((singleData) => {
+        if (cancelled) return;
         if (singleData && singleData.id) {
           setItem(singleData);
           setLoading(false);
           fetchMediaItems()
             .then((list) => {
+              if (cancelled) return;
               if (Array.isArray(list)) {
                 setRecentItems(list.filter((m) => String(m.id) !== identifier && m.slug !== identifier).slice(0, 3));
               }
@@ -79,6 +85,7 @@ export const MediaReaderPage = () => {
         } else {
           fetchMediaItems()
             .then((data) => {
+              if (cancelled) return;
               if (Array.isArray(data) && data.length > 0) {
                 const found = data.find(
                   (m) =>
@@ -86,20 +93,38 @@ export const MediaReaderPage = () => {
                     m.slug === identifier ||
                     m.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === identifier
                 );
-                setItem(found || data[0]);
-                setRecentItems(data.filter((m) => String(m.id) !== identifier).slice(0, 3));
+                setItem(found || null);
+                setRecentItems(data.filter((m) => String(m.id) !== identifier && m.slug !== identifier).slice(0, 3));
               } else {
-                setItem(fallbackDefault);
+                setItem(null);
               }
             })
-            .catch(() => setItem(fallbackDefault))
-            .finally(() => setLoading(false));
+            .catch(() => {
+              if (cancelled) return;
+              if (identifier === fallbackDefault.slug || identifier === '1') {
+                setItem(fallbackDefault);
+              } else {
+                setItem(null);
+              }
+            })
+            .finally(() => {
+              if (!cancelled) setLoading(false);
+            });
         }
       })
       .catch(() => {
-        setItem(fallbackDefault);
+        if (cancelled) return;
+        if (identifier === fallbackDefault.slug || identifier === '1') {
+          setItem(fallbackDefault);
+        } else {
+          setItem(null);
+        }
         setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, slug]);
 
   useEffect(() => {
@@ -117,9 +142,13 @@ export const MediaReaderPage = () => {
   }, [item]);
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    navigator.clipboard
+      .writeText(window.location.href)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      })
+      .catch(() => {});
   };
 
   if (loading) {
@@ -133,17 +162,52 @@ export const MediaReaderPage = () => {
     );
   }
 
+  if (!item) {
+    return <NotFound />;
+  }
+
   const publishedDate = item.published_at
     ? new Date(item.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     : 'August 2025';
 
   const paragraphs = item.body ? item.body.split('\n\n') : [];
+  const canonicalUrl = `https://wenclims.org/media/blogs/${item.slug || item.id}`;
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: item.title,
+    description: item.excerpt || item.title,
+    image: item.cover_image || 'https://wenclims.org/og-image.png',
+    author: {
+      '@type': 'Person',
+      name: item.author_name || 'WenClims Research Team',
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'WenClims — Weather and Climate Services',
+      logo: {
+        '@type': 'ImageObject',
+        url: 'https://wenclims.org/logo.png',
+      },
+    },
+    ...(item.published_at ? { datePublished: item.published_at } : {}),
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': canonicalUrl,
+    },
+  };
 
   return (
     <div ref={pageRef} className="min-h-screen bg-slate-50 font-sans text-gray-900 pt-28 md:pt-36 pb-24 relative selection:bg-[#48b302] selection:text-gray-950">
       <Helmet>
         <title>{`${item.title} | WenClims Research & Insights`}</title>
         <meta name="description" content={item.excerpt || item.title} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="article" />
+        <meta property="og:title" content={`${item.title} | WenClims Research & Insights`} />
+        <meta property="og:description" content={item.excerpt || item.title} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(articleSchema)}</script>
       </Helmet>
 
       {/* ── Fixed Reading Progress Bar at Top ── */}
@@ -225,7 +289,7 @@ export const MediaReaderPage = () => {
                     <CheckCircle2 className="w-4 h-4 text-[#48b302] fill-[#48b302]/15" />
                   </div>
                   <div className="text-xs text-gray-500 font-medium">
-                    Weather &amp; Climate Services Research Faculty
+                    Weather &amp; Climate Services Research Team
                   </div>
                 </div>
               </div>
@@ -255,32 +319,38 @@ export const MediaReaderPage = () => {
           <div className="pt-8 flow-root">
             
             {/* Right-Floated Featured Image / Video */}
-            {(item.embed_url || item.cover_image) && (
-              <div className="w-full md:w-[45%] md:float-right md:ml-10 mb-8 mt-1 rounded-2xl overflow-hidden border border-gray-200 shadow-xl bg-slate-100">
-                {item.embed_url ? (
-                  <div className="aspect-video w-full">
-                    <iframe
-                      src={item.embed_url}
-                      title={item.title}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-                ) : (
-                  <div className="relative aspect-[4/3] w-full overflow-hidden">
-                    <img
-                      src={item.cover_image}
-                      alt={item.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-2.5 right-3 px-2.5 py-1 rounded-md bg-gray-950/75 backdrop-blur-md text-white text-[10px] font-medium">
-                      Satellite Telemetry &amp; Informatics
+            {(() => {
+              const safeEmbedUrl = sanitizeEmbedUrl(item.embed_url);
+              if (!safeEmbedUrl && !item.cover_image) return null;
+              return (
+                <div className="w-full md:w-[45%] md:float-right md:ml-10 mb-8 mt-1 rounded-2xl overflow-hidden border border-gray-200 shadow-xl bg-slate-100">
+                  {safeEmbedUrl ? (
+                    <div className="aspect-video w-full">
+                      <iframe
+                        src={safeEmbedUrl}
+                        title={item.title}
+                        className="w-full h-full border-0"
+                        sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
+                  ) : (
+                    <div className="relative aspect-[4/3] w-full overflow-hidden">
+                      <img
+                        src={item.cover_image}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute bottom-2.5 right-3 px-2.5 py-1 rounded-md bg-gray-950/75 backdrop-blur-md text-white text-[10px] font-medium">
+                        Satellite Telemetry &amp; Informatics
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Highlight Excerpt (Wraps on Left) */}
             {item.excerpt && (
@@ -313,6 +383,38 @@ export const MediaReaderPage = () => {
 
             {/* Clear Floats */}
             <div className="clear-both" />
+
+            {/* Optional Sanitized External Source Link */}
+            {(() => {
+              const safeExternalUrl = sanitizeHttpUrl(item.external_url);
+              if (!safeExternalUrl) return null;
+              if (safeExternalUrl.startsWith('/')) {
+                return (
+                  <div className="mt-8">
+                    <Link
+                      to={safeExternalUrl}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-[#48b302]/15 text-gray-900 hover:text-[#48b302] border border-slate-200 text-xs font-bold transition-colors"
+                    >
+                      <span>View Original Source</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                );
+              }
+              return (
+                <div className="mt-8">
+                  <a
+                    href={safeExternalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-[#48b302]/15 text-gray-900 hover:text-[#48b302] border border-slate-200 text-xs font-bold transition-colors"
+                  >
+                    <span>View Original External Source</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              );
+            })()}
 
             {/* ── 3. Tags Section ── */}
             {Array.isArray(item.tags) && item.tags.length > 0 && (

@@ -14,6 +14,25 @@ import {
   Edit3,
   Columns,
 } from 'lucide-react';
+import { sanitizeAdminUrl } from '../../utils/url';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function unescapeHtmlEntities(escaped: string): string {
+  return escaped
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
 
 interface MarkdownEditorProps {
   value: string;
@@ -53,11 +72,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const renderMarkdown = (text: string): string => {
     if (!text) return '<p style="color:#94a3b8;font-style:italic;">Nothing to preview yet. Start typing on the Write tab.</p>';
 
-    let html = text
-      // Escape HTML tags to prevent XSS
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    // Escape HTML tags & attribute quotes first to prevent XSS
+    let html = escapeHtml(text);
 
     // Headings
     html = html.replace(/^### (.*$)/gim, '<h3 style="font-size:1.15rem;font-weight:700;color:#0B1E3D;margin-top:1.2rem;margin-bottom:0.5rem;">$1</h3>');
@@ -69,8 +85,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     html = html.replace(/\*\*(.*?)\*\*/gim, '<strong style="font-weight:700;color:#0B1E3D;">$1</strong>');
     html = html.replace(/\*(.*?)\*/gim, '<em>$1</em>');
 
-    // Blockquotes
-    html = html.replace(/^\> (.*$)/gim, '<blockquote style="border-left:3px solid #00C8C8;padding-left:1rem;margin:0.8rem 0;color:#475569;font-style:italic;background:#F8FAFC;padding-top:0.4rem;padding-bottom:0.4rem;border-radius:0 6px 6px 0;">$1</blockquote>');
+    // Blockquotes (> is already escaped to &gt; by escapeHtml)
+    html = html.replace(/^&gt;\s?(.*)$/gm, '<blockquote style="border-left:3px solid #00C8C8;padding-left:1rem;margin:0.8rem 0;color:#475569;font-style:italic;background:#F8FAFC;padding-top:0.4rem;padding-bottom:0.4rem;border-radius:0 6px 6px 0;">$1</blockquote>');
 
     // Code blocks
     html = html.replace(/```([\s\S]*?)```/gim, '<pre style="background:#0B1E3D;color:#38BDF8;padding:0.75rem 1rem;border-radius:8px;font-family:monospace;font-size:0.85rem;overflow-x:auto;margin:0.8rem 0;"><code>$1</code></pre>');
@@ -87,8 +103,31 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     // Horizontal rules
     html = html.replace(/^---$/gim, '<hr style="border:none;border-top:1px solid #E2E8F0;margin:1.2rem 0;" />');
 
-    // Links
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/gim, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:#007A7A;text-decoration:underline;font-weight:600;">$1</a>');
+    // Images (validate src strictly: https://, http://, or single-slash / only)
+    html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/gim, (_match, altText: string, rawUrl: string) => {
+      const candidate = unescapeHtmlEntities(rawUrl).trim();
+      if (/["'<>\s]/.test(candidate)) {
+        return altText || '[Unsafe Image URL]';
+      }
+      const safeSrc = sanitizeAdminUrl(candidate, { allowRelative: true, allowMailto: false });
+      if (!safeSrc) {
+        return altText || '[Unsafe Image URL]';
+      }
+      return `<img src="${escapeHtml(safeSrc)}" alt="${altText}" style="max-width:100%;border-radius:8px;margin:0.6rem 0;" />`;
+    });
+
+    // Links (validate href strictly: https://, http://, mailto:, or single-slash / only)
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/gim, (_match, label: string, rawUrl: string) => {
+      const candidate = unescapeHtmlEntities(rawUrl).trim();
+      if (/["'<>\s]/.test(candidate)) {
+        return label;
+      }
+      const safeHref = sanitizeAdminUrl(candidate, { allowRelative: true, allowMailto: true });
+      if (!safeHref) {
+        return label;
+      }
+      return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" style="color:#007A7A;text-decoration:underline;font-weight:600;">${label}</a>`;
+    });
 
     // Paragraphs / line breaks
     html = html.replace(/\n\n+/g, '</p><p style="margin-bottom:0.8rem;line-height:1.6;color:#334155;">');

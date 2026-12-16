@@ -3,22 +3,11 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png+xml" href="/logo.png" />
+  <link rel="icon" type="image/png" href="/logo.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- SPA redirect restore script for GitHub Pages -->
-  <script type="text/javascript">
-    (function(l) {
-      if (l.search[1] === '/' ) {
-        var decoded = l.search.slice(1).split('&').map(function(s) { 
-          return s.replace(/~and~/g, '&')
-        }).join('?');
-        window.history.replaceState(null, null,
-            l.pathname.slice(0, -1) + decoded + l.hash
-        );
-      }
-    }(window.location))
-  </script>
+  <script src="/spa-redirect.js"></script>
 
   <!-- Primary SEO -->
   <title>WenClims — Weather and Climate Services, Islamabad, Pakistan</title>
@@ -58,14 +47,10 @@
   <meta name="language" content="English" />
   <meta http-equiv="content-language" content="en-PK" />
 
-  <!-- Security Headers (from security-testing-guide.md) -->
-  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
-  <meta http-equiv="X-XSS-Protection" content="0" />
-  <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), payment=()" />
+  <!-- Security Meta Policies (HTTP-only headers such as X-Content-Type-Options, Permissions-Policy, and frame-ancestors are delivered via public/_headers & vercel.json) -->
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <!-- CSP updated: allow api.open-meteo.com for interactive map climate data -->
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.tile.openstreetmap.org; connect-src 'self' https://api.open-meteo.com https://hex-byte.tech; frame-src https://www.google.com https://www.youtube.com https://www.linkedin.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.tile.openstreetmap.org https://hex-byte.tech; connect-src 'self' https://api.open-meteo.com https://hex-byte.tech; frame-src 'self' https://www.google.com https://maps.google.com https://www.youtube.com https://youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.linkedin.com; base-uri 'self'; form-action 'self';" />
 
   <!-- Theme -->
   <meta name="theme-color" content="#0B1E3D" />
@@ -79,14 +64,16 @@
       "name": "WenClims",
       "alternateName": "Weather and Climate Services",
       "url": "https://wenclims.org",
-      "logo": "https://wenclims.org/favicon.svg",
+      "logo": "https://wenclims.org/logo.png",
       "description": "WenClims provides science-based climate guidance and policy analysis on climate change and its biophysical and socioeconomic impacts for South Asia.",
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "88, Lane 2, Lake View Lanes (LVL), Korang Road, Bani Gala",
+        "streetAddress": "88, Lane 2, Lake View Lane, Korang Road, Bani Gala",
         "addressLocality": "Islamabad",
         "addressCountry": "PK"
       },
+      "telephone": "+92-333-5672483",
+      "email": "wenclims@gmail.com",
       "contactPoint": {
         "@type": "ContactPoint",
         "telephone": "+92-333-5672483",
@@ -100,16 +87,11 @@
     }
     </script>
 
-  <!-- Fonts: Inter (body) + Outfit (headings) — non-render-blocking preload -->
+  <!-- Fonts: Inter (body) + Outfit (headings) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style"
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap"
-    onload="this.onload=null;this.rel='stylesheet'">
-  <noscript>
-    <link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap">
-  </noscript>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap">
 </head>
 
 <body style="background-color: #0B1E3D;">

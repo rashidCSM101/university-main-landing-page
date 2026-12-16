@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { compressImage } from '../../utils/imageCompressor';
+import { sanitizeAdminUrl } from '../../utils/url';
 import {
   Save,
   KeyRound,
@@ -13,7 +14,6 @@ import {
   ShieldCheck,
   Mail,
   BookOpen,
-  Award,
   Globe,
   Linkedin,
   Twitter,
@@ -22,10 +22,22 @@ import {
   Sparkles,
   Camera,
   Upload,
-  Layers,
   Lock,
-  RefreshCw,
 } from 'lucide-react';
+
+function parseSocialLinks(raw: unknown): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw as Record<string, any>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
 
 export const MyProfileSettings: React.FC = () => {
   const { user } = useAuth();
@@ -57,7 +69,7 @@ export const MyProfileSettings: React.FC = () => {
         } catch {
           const allMembers = await api.getAdminTeam();
           mine = allMembers.find((m: any) => {
-            const sl = typeof m.social_links === 'string' ? JSON.parse(m.social_links) : m.social_links || {};
+            const sl = parseSocialLinks(m.social_links);
             return (
               (sl.email && user?.email && sl.email.toLowerCase() === user.email.toLowerCase()) ||
               (m.name && user?.name && m.name.toLowerCase().trim() === user.name.toLowerCase().trim())
@@ -65,7 +77,7 @@ export const MyProfileSettings: React.FC = () => {
           });
         }
         if (mine) {
-          const sl = typeof mine.social_links === 'string' ? JSON.parse(mine.social_links) : mine.social_links || {};
+          const sl = parseSocialLinks(mine.social_links);
           const photoUrl = mine.photo || mine.image || mine.photo_url || '';
           setMyProfile({
             ...mine,
@@ -96,9 +108,37 @@ export const MyProfileSettings: React.FC = () => {
     try {
       const activePhoto = customPhoto !== undefined ? customPhoto : (myProfile.photo || myProfile.image || myProfile.photo_url || null);
 
+      if (activePhoto && typeof activePhoto === 'string' && !activePhoto.startsWith('data:image/')) {
+        const safePhoto = sanitizeAdminUrl(activePhoto, { allowRelative: true, allowMailto: false });
+        if (!safePhoto) {
+          setBioError('Profile photo URL must be a valid http://, https://, or relative / path.');
+          setBioSaving(false);
+          return;
+        }
+      }
+
+      const rawSocial = myProfile.social_links || {};
+      const socialUrlKeys = ['google_scholar', 'researchgate', 'linkedin', 'twitter', 'github', 'website'] as const;
+      const sanitizedSocialUrls: Record<string, string> = {};
+      for (const key of socialUrlKeys) {
+        const val = typeof rawSocial[key] === 'string' ? rawSocial[key].trim() : '';
+        if (val) {
+          const safe = sanitizeAdminUrl(val, { allowRelative: false, allowMailto: false });
+          if (!safe) {
+            setBioError(`Invalid URL for ${key.replace('_', ' ')}. Only http:// and https:// URLs are allowed.`);
+            setBioSaving(false);
+            return;
+          }
+          sanitizedSocialUrls[key] = safe;
+        } else {
+          sanitizedSocialUrls[key] = '';
+        }
+      }
+
       const updatedSocialLinks = {
-        ...(myProfile.social_links || {}),
-        email: myProfile.social_links?.email || user?.email || '',
+        ...rawSocial,
+        ...sanitizedSocialUrls,
+        email: rawSocial.email || user?.email || '',
         division: myProfile.division || myProfile.team || '',
         experience: myProfile.experience || '',
         papers: myProfile.papers,
@@ -278,7 +318,7 @@ export const MyProfileSettings: React.FC = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               style={{ display: 'none' }}
               onChange={handlePhotoUpload}
             />
@@ -528,18 +568,31 @@ export const MyProfileSettings: React.FC = () => {
                             </button>
                           )}
                         </div>
-                        <input
-                          type="text"
-                          placeholder="Or paste external image URL (https://...)"
-                          value={myProfile.photo || myProfile.image || myProfile.photo_url || ''}
-                          onChange={(e) => {
-                            updateField('photo', e.target.value);
-                            updateField('image', e.target.value);
-                            updateField('photo_url', e.target.value);
-                          }}
-                          className="input-field"
-                          style={{ paddingLeft: '0.85rem', fontSize: '0.825rem' }}
-                        />
+                        {(() => {
+                          const currentPhoto = myProfile.photo || myProfile.image || myProfile.photo_url || '';
+                          const isPhotoDataUrl = typeof currentPhoto === 'string' && currentPhoto.startsWith('data:image');
+                          return (
+                            <input
+                              type="text"
+                              placeholder={
+                                isPhotoDataUrl
+                                  ? 'Device photo uploaded (click Remove Photo to paste a URL instead)'
+                                  : 'Or paste external image URL (https://...)'
+                              }
+                              value={isPhotoDataUrl ? '' : currentPhoto}
+                              disabled={isPhotoDataUrl}
+                              onChange={(e) => {
+                                if (!isPhotoDataUrl) {
+                                  updateField('photo', e.target.value);
+                                  updateField('image', e.target.value);
+                                  updateField('photo_url', e.target.value);
+                                }
+                              }}
+                              className="input-field"
+                              style={{ paddingLeft: '0.85rem', fontSize: '0.825rem', background: isPhotoDataUrl ? '#F1F5F9' : '#fff' }}
+                            />
+                          );
+                        })()}
                       </div>
                     </div>
                     <p style={{ fontSize: '0.75rem', color: '#64748B', margin: 0 }}>

@@ -5,7 +5,7 @@ import { Play, X, CloudRain } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const VideoTour = () => {
+export const ClimateStoryBanner = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const [showComingSoon, setShowComingSoon] = useState(false);
 
@@ -74,12 +74,6 @@ const VideoTour = () => {
 
       {/* Content */}
       <div className="video-content relative z-10 h-full flex flex-col items-center justify-center text-center px-4">
-        {/* Icon Badge */}
-        <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-5 py-2 mb-6">
-          <CloudRain className="w-4 h-4 text-teal-300" />
-          <span className="text-white/90 font-medium text-sm">WenClims Story</span>
-        </div>
-
         {/* Play Button */}
         <button
           onClick={() => setShowComingSoon(true)}
@@ -104,7 +98,7 @@ const VideoTour = () => {
         </p>
       </div>
 
-      {/* Coming Soon Modal (replaces the Rick Roll placeholder) */}
+      {/* Coming Soon Modal */}
       {showComingSoon && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
@@ -141,4 +135,4 @@ const VideoTour = () => {
   );
 };
 
-export default VideoTour;
+export default ClimateStoryBanner;

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { GraduationCap, CheckCircle2, ArrowRight } from 'lucide-react';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { fetchTeamMembers } from '../services/api';
-import { formatExternalUrl } from '../utils/url';
+import { fetchTeamMembers } from '../../services/api';
+import { formatExternalUrl } from '../../utils/url';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -99,7 +99,7 @@ const ScientistCard = ({ sc, getInitials }: { sc: any; getInitials: (name: strin
   );
 };
 
-const Instructors = () => {
+export const FeaturedScientistsSection = () => {
   const sectionRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
 
@@ -189,10 +189,6 @@ const Instructors = () => {
       <div className="container-custom">
         {/* Section Header */}
         <div className="instructors-header text-center max-w-3xl mx-auto mb-16 space-y-3">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#48b302]/10 text-[#48b302] text-xs font-bold uppercase tracking-wider border border-[#48b302]/30">
-            <GraduationCap className="w-4 h-4" />
-            <span>Scientific Faculty &amp; Leadership</span>
-          </div>
           <h2 className="text-3xl md:text-4xl lg:text-5xl font-heading font-bold text-gray-900">
             Meet Our Lead <span className="text-[#48b302]">Climate Scientists</span>
           </h2>
@@ -201,7 +197,7 @@ const Instructors = () => {
           </p>
         </div>
 
-        {/* Scientists Cards Grid matching reference layout */}
+        {/* Scientists Cards Grid */}
         {loading ? (
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-7">
             {[1, 2, 3, 4].map((i) => (
@@ -228,7 +224,7 @@ const Instructors = () => {
             to="/team"
             className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-6 py-3.5 rounded-full bg-white border border-gray-200 text-gray-800 hover:text-[#48b302] hover:border-[#48b302] shadow-sm hover:shadow-md transition-all"
           >
-            <span>Explore All Faculty Members</span>
+            <span>Explore Research Team</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -237,4 +233,4 @@ const Instructors = () => {
   );
 };
 
-export default Instructors;
+export default FeaturedScientistsSection;

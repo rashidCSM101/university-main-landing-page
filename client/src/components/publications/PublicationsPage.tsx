@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { fetchPublications } from '../../services/api';
+import { sanitizeHttpUrl } from '../../utils/url';
 import {
   FileText,
   Search,
@@ -16,6 +17,12 @@ import {
 } from 'lucide-react';
 
 import heroBgFallback from '../../../assets/images/1.webp?url';
+import publicationsHeroImg from '../../../assets/images/vision-hero.avif?url';
+import thumbImg1 from '../../../assets/images/1.webp?url';
+import thumbImg2 from '../../../assets/images/2.webp?url';
+import thumbImg3 from '../../../assets/images/3.webp?url';
+import thumbImg4 from '../../../assets/images/4.webp?url';
+import thumbProjectHero from '../../../assets/images/project-hero.avif?url';
 
 import { PDFViewerModal } from '../shared/PDFViewerModal';
 
@@ -38,22 +45,33 @@ export interface PublicationItem {
 }
 
 const isDirectPdf = (url?: string): boolean => {
-  if (!url) return false;
-  const clean = url.trim().toLowerCase().split('?')[0];
+  const safe = sanitizeHttpUrl(url);
+  if (!safe) return false;
+  const clean = safe.toLowerCase().split(/[?#]/)[0];
   return clean.endsWith('.pdf') || clean.includes('/assets/docs/') || clean.includes('/uploads/pdf/');
+};
+
+const normalizeDoiToUrl = (raw?: string): string | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^10\.\d{4,9}\/[^\s"<>]+$/i.test(trimmed)) {
+    return sanitizeHttpUrl(`https://doi.org/${trimmed}`);
+  }
+  if (/^(?:www\.)?doi\.org\/10\.\d{4,9}\/[^\s"<>]+$/i.test(trimmed)) {
+    return sanitizeHttpUrl(`https://${trimmed}`);
+  }
+  return sanitizeHttpUrl(trimmed);
 };
 
 const getTargetExternalUrl = (pub: PublicationItem): string | null => {
   if (pub.external_url && !isDirectPdf(pub.external_url)) {
-    let u = pub.external_url.trim();
-    if (u.startsWith('10.')) return `https://doi.org/${u}`;
-    if (u.startsWith('doi.org/')) return `https://${u}`;
-    return u;
+    const normalized = normalizeDoiToUrl(pub.external_url);
+    if (normalized) return normalized;
   }
   if (pub.doi) {
-    let d = pub.doi.trim();
-    if (d.startsWith('http://') || d.startsWith('https://')) return d;
-    return `https://doi.org/${d}`;
+    const normalizedDoi = normalizeDoiToUrl(pub.doi);
+    if (normalizedDoi) return normalizedDoi;
   }
   return null;
 };
@@ -83,7 +101,7 @@ const fallbackPublications: PublicationItem[] = [
     abstract:
       'Applying high-resolution WRF convective atmospheric simulations and 40+ years of ERA5 reanalysis to isolate greenhouse gas forcing from natural monsoon variability during the extreme 2022–2024 Indus floods.',
     pdf_url: '/assets/docs/indus-monsoon-attribution-2025.pdf',
-    thumbnail: '/assets/images/1.webp',
+    thumbnail: thumbImg1,
     is_open_access: true,
   },
   {
@@ -99,7 +117,7 @@ const fallbackPublications: PublicationItem[] = [
     abstract:
       'Remote sensing satellite telemetry monitoring 3,000+ moraine-dammed glacial lakes in Gilgit-Baltistan to model Glacial Lake Outburst Flood (GLOF) outburst hydrographs for mountain valley hazard mapping.',
     pdf_url: '/assets/docs/hkh-glof-telemetry-2024.pdf',
-    thumbnail: '/assets/images/2.webp',
+    thumbnail: thumbImg2,
     is_open_access: true,
   },
   {
@@ -115,7 +133,7 @@ const fallbackPublications: PublicationItem[] = [
     abstract:
       'Quantifying pre-monsoon humid heatwave mortality risk in urban Sindh, establishing wet-bulb temperature thresholds (TW > 35°C) and municipal emergency cooling protocols for informal settlements.',
     pdf_url: '/assets/docs/karachi-heat-action-plan.pdf',
-    thumbnail: '/assets/images/3.webp',
+    thumbnail: thumbImg3,
     is_open_access: true,
   },
   {
@@ -131,7 +149,7 @@ const fallbackPublications: PublicationItem[] = [
     abstract:
       'A 1km-resolution GIS atlas modeling multi-decadal solar horizontal irradiance (GHI) and high-altitude wind velocity profiles across Balochistan & Punjab renewable energy corridors.',
     pdf_url: '/assets/docs/indus-renewable-atlas.pdf',
-    thumbnail: '/assets/images/project-hero.avif',
+    thumbnail: thumbProjectHero,
     is_open_access: true,
   },
   {
@@ -147,7 +165,7 @@ const fallbackPublications: PublicationItem[] = [
     abstract:
       'Disentangling atmospheric moisture convergence (Clausius-Clapeyron scaling) from large-scale circulation anomalies during extreme precipitation events in the Arabian Sea & Indus Delta.',
     pdf_url: '/assets/docs/thermodynamic-monsoon-drivers.pdf',
-    thumbnail: '/assets/images/4.webp',
+    thumbnail: thumbImg4,
     is_open_access: true,
   },
 ];
@@ -159,17 +177,33 @@ const pubStats = [
   { value: 'Open Access', label: 'PDF Download Rights', icon: Download },
 ];
 
-export const PublicationsPage = () => {
+export interface PublicationsPageProps {
+  initialCategory?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalPath?: string;
+}
+
+export const PublicationsPage = ({
+  initialCategory,
+  seoTitle,
+  seoDescription,
+  canonicalPath = '/publications',
+}: PublicationsPageProps) => {
   const pageRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const [publications, setPublications] = useState<PublicationItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [bgImage, setBgImage] = useState<string>('/assets/images/publications-hero.png');
+  const [bgImage, setBgImage] = useState<string>(publicationsHeroImg);
   const [pdfTarget, setPdfTarget] = useState<{ title: string; url: string; externalUrl?: string } | null>(null);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory || 'All');
+  }, [initialCategory]);
 
   // Fetch dynamic publications data from Express backend
   const fetchPublicationsData = async () => {
@@ -185,20 +219,19 @@ export const PublicationsPage = () => {
           const extIsPdf = isDirectPdf(rawExt);
           const pdfIsPdf = isDirectPdf(rawPdf);
 
-          const resolvedPdfUrl = pdfIsPdf ? rawPdf : (extIsPdf ? rawExt : (rawPdf || ''));
+          const candidatePdf = pdfIsPdf ? rawPdf : (extIsPdf ? rawExt : (rawPdf || ''));
+          const resolvedPdfUrl = sanitizeHttpUrl(candidatePdf) || '';
 
           let resolvedExtUrl = '';
           if (rawExt && !extIsPdf) {
-            resolvedExtUrl = rawExt;
+            resolvedExtUrl = normalizeDoiToUrl(rawExt) || '';
           } else if (rawDoi) {
-            resolvedExtUrl = rawDoi.startsWith('http') ? rawDoi : `https://doi.org/${rawDoi}`;
+            resolvedExtUrl = normalizeDoiToUrl(rawDoi) || '';
           }
 
           let resolvedDoi = rawDoi;
           if (!resolvedDoi && resolvedExtUrl && resolvedExtUrl.includes('doi.org/')) {
-            resolvedDoi = resolvedExtUrl.split('doi.org/')[1];
-          } else if (!resolvedDoi && item.id) {
-            resolvedDoi = `10.1038/wenclims.${String(item.id).substring(0, 6)}`;
+            resolvedDoi = resolvedExtUrl.split('doi.org/')[1] || '';
           }
 
           return {
@@ -235,11 +268,13 @@ export const PublicationsPage = () => {
 
   const handleViewPublication = (pub: PublicationItem) => {
     const extUrl = getTargetExternalUrl(pub);
-    const directPdf = pub.pdf_url && isDirectPdf(pub.pdf_url)
-      ? pub.pdf_url
-      : (pub.external_url && isDirectPdf(pub.external_url) ? pub.external_url : null);
+    const safePdfUrl = sanitizeHttpUrl(pub.pdf_url);
+    const safeExtAsPdf = sanitizeHttpUrl(pub.external_url);
+    const directPdf = safePdfUrl && isDirectPdf(safePdfUrl)
+      ? safePdfUrl
+      : (safeExtAsPdf && isDirectPdf(safeExtAsPdf) ? safeExtAsPdf : null);
 
-    // If publication has an external journal/DOI link, redirect directly to that external link in a new tab!
+    // If publication has a validated external journal/DOI link, open safely in a new tab
     if (extUrl) {
       window.open(extUrl, '_blank', 'noopener,noreferrer');
       return;
@@ -255,17 +290,19 @@ export const PublicationsPage = () => {
       return;
     }
 
-    // Fallback if external_url is present
-    if (pub.external_url) {
-      window.open(pub.external_url, '_blank', 'noopener,noreferrer');
+    // Fallback if external_url is a valid safe HTTP(S) URL
+    if (safeExtAsPdf) {
+      window.open(safeExtAsPdf, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    // Fallback to sample PDF viewer modal
-    setPdfTarget({
-      title: pub.title,
-      url: '/assets/docs/wenclims-publication.pdf',
-    });
+    // Fallback to PDF viewer modal when a safe pdf_url exists
+    if (safePdfUrl) {
+      setPdfTarget({
+        title: pub.title,
+        url: safePdfUrl,
+      });
+    }
   };
 
   useEffect(() => {
@@ -327,15 +364,22 @@ export const PublicationsPage = () => {
       return timeB - timeA;
     });
 
+  const normalizedCanonicalPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+  const canonicalUrl = `https://wenclims.org${normalizedCanonicalPath}`;
+  const pageTitle = seoTitle || 'Publications & Peer-Reviewed Research | WenClims';
+  const pageDescription =
+    seoDescription ||
+    'Explore peer-reviewed journal papers, climate attribution monographs, NDMA policy briefs, and hydrological research reports published by WenClims.';
+
   return (
     <>
       <Helmet>
-        <title>Publications &amp; Peer-Reviewed Research | WenClims</title>
-        <meta
-          name="description"
-          content="Explore peer-reviewed journal papers, climate attribution monographs, NDMA policy briefs, and hydrological research reports published by WenClims."
-        />
-        <link rel="canonical" href="https://wenclims.org/publications" />
+        <title>{pageTitle}</title>
+        <meta name="description" content={pageDescription} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={pageDescription} />
+        <meta property="og:url" content={canonicalUrl} />
       </Helmet>
 
       <div ref={pageRef} className="min-h-screen bg-gray-50 font-sans">
@@ -477,7 +521,8 @@ export const PublicationsPage = () => {
             <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
               {filteredPubs.map((pub) => {
                 const targetExtUrl = getTargetExternalUrl(pub);
-                const hasDirectPdf = pub.pdf_url && isDirectPdf(pub.pdf_url);
+                const safePdfUrl = sanitizeHttpUrl(pub.pdf_url);
+                const hasDirectPdf = Boolean(safePdfUrl && isDirectPdf(safePdfUrl));
 
                 return (
                   <div
@@ -576,11 +621,11 @@ export const PublicationsPage = () => {
                       </button>
 
                       {/* If there is also a direct PDF available alongside external link, show quick PDF button */}
-                      {targetExtUrl && hasDirectPdf && (
+                      {targetExtUrl && hasDirectPdf && safePdfUrl && (
                         <button
                           onClick={() => setPdfTarget({
                             title: pub.title,
-                            url: pub.pdf_url!,
+                            url: safePdfUrl,
                             externalUrl: targetExtUrl || undefined,
                           })}
                           title="View / Download PDF Document"
@@ -621,7 +666,7 @@ export const PublicationsPage = () => {
           isOpen={!!pdfTarget}
           onClose={() => setPdfTarget(null)}
           title={pdfTarget?.title || 'Research Report'}
-          pdfUrl={pdfTarget?.url || '/assets/docs/wenclims-publication.pdf'}
+          pdfUrl={pdfTarget?.url || ''}
           externalUrl={pdfTarget?.externalUrl}
         />
       </div>

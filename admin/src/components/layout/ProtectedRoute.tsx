@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
 import { useAuth, OBFUSCATED_ADMIN_PATH } from '../../hooks/useAuth';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
@@ -19,12 +19,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user) {
     return <Navigate to={`${OBFUSCATED_ADMIN_PATH}/login`} replace />;
   }
 
-  // Check role authorization
-  if (allowedRoles && user?.role && !allowedRoles.includes(user.role as any)) {
+  // Check role authorization (fail closed if role is missing or not in allowedRoles)
+  if (allowedRoles && (!user?.role || !allowedRoles.includes(user.role))) {
     return (
       <div style={{ display: 'flex', minHeight: '80vh', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}>
         <div
@@ -60,17 +60,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
           </h2>
 
           <p style={{ fontSize: '0.9rem', color: '#64748B', lineHeight: 1.5, marginBottom: '1.75rem' }}>
-            You are logged in as <strong>{user.name}</strong> (Role: <span style={{ textTransform: 'capitalize', color: '#00C8C8', fontWeight: 700 }}>{user.role}</span>).
-            This module requires <strong>Executive Admin</strong> or <strong>Super Admin</strong> authorization.
+            You are logged in as <strong>{user.name || 'Admin User'}</strong> (Role:{' '}
+            <span style={{ textTransform: 'capitalize', color: '#00C8C8', fontWeight: 700 }}>
+              {user.role || 'unassigned'}
+            </span>
+            ). Your current role does not have permission to access this module.
           </p>
 
-          <a
-            href={`/admin${OBFUSCATED_ADMIN_PATH}/my-profile`}
+          <Link
+            to={`${OBFUSCATED_ADMIN_PATH}/my-profile`}
             className="btn-teal"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.75rem', fontWeight: 700 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.75rem', fontWeight: 700, textDecoration: 'none' }}
           >
             <ArrowLeft size={16} /> Return to My Profile
-          </a>
+          </Link>
         </div>
       </div>
     );

@@ -1,7 +1,6 @@
 import { useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
-import { Helmet } from 'react-helmet-async';
 import Lenis from 'lenis';
 
 // Above-the-fold: direct imports (not lazy — LCP critical path)
@@ -10,38 +9,34 @@ import Hero from './components/Hero';
 import Footer from './components/layout/Footer';
 import { EmergencyBanner } from './components/layout/EmergencyBanner';
 import { QuoteSection } from './components/QuoteSection';
+import { ErrorBoundary } from './components/shared/ErrorBoundary';
 
 
 // ─── Home page sections (lazy-loaded below fold) ───────────────────────────
-const Introduction   = lazy(() => import('./components/Introduction'));
-const ServicesSlider = lazy(() => import('./components/home/ServicesSlider'));
-const Events         = lazy(() => import('./components/Events'));          // Featured Projects
-const VideoTour      = lazy(() => import('./components/VideoTour'));       // Interactive Map preview
-const Instructors    = lazy(() => import('./components/Instructors'));     // Featured Team
-const Testimonials   = lazy(() => import('./components/Testimonials'));    // Partners / Quotes
-const Blog           = lazy(() => import('./components/Blog'));            // Latest Blogs
+const Introduction              = lazy(() => import('./components/Introduction'));
+const ServicesSlider            = lazy(() => import('./components/home/ServicesSlider'));
+const FeaturedProjectsSection   = lazy(() => import('./components/home/FeaturedProjectsSection'));
+const ClimateStoryBanner        = lazy(() => import('./components/home/ClimateStoryBanner'));
+const FeaturedScientistsSection = lazy(() => import('./components/home/FeaturedScientistsSection'));
+const PartnerEndorsements       = lazy(() => import('./components/home/PartnerEndorsements'));
+const Blog                      = lazy(() => import('./components/Blog'));
 
 
 // ─── Full Domain Pages ──────────────────────────────────────────────────────
-// Vision & Tools
-const VisionPage    = lazy(() => import('./components/About'));
+// Services & Tools
+const ServicesPage  = lazy(() => import('./components/services/ServicesPage'));
 const ToolsPage     = lazy(() => import('./components/tools/ToolsPage'));
 
 // Projects
 const ProjectsPage      = lazy(() => import('./components/projects/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('./components/projects/ProjectDetail'));
 
-// Publications (all three routes use PublicationsHub — wrapper components provide unique meta/noindex)
-const PublicationsHub    = lazy(() => import('./components/publications/PublicationsHub'));
+// Publications
+const PublicationsHub   = lazy(() => import('./components/publications/PublicationsHub'));
 
 // Media
-const MediaHub           = lazy(() => import('./components/media/MediaHub'));
-const BlogsPage          = lazy(() => import('./components/media/MediaHub'));
-const BlogPost           = lazy(() => import('./components/media/MediaReaderPage'));
-const DocumentariesPage  = lazy(() => import('./components/media/MediaHub'));
-const PodcastsPage       = lazy(() => import('./components/media/MediaHub'));
-const TalksPage          = lazy(() => import('./components/media/MediaHub'));
-const PrintMediaPage     = lazy(() => import('./components/media/MediaHub'));
+const MediaHub          = lazy(() => import('./components/media/MediaHub'));
+const BlogPost          = lazy(() => import('./components/media/MediaReaderPage'));
 
 // Team
 const TeamPage       = lazy(() => import('./components/team/TeamPage'));
@@ -103,116 +98,96 @@ const PageSpinner = () => (
   </div>
 );
 
-// ─── Thin wrappers for duplicate placeholder routes (unique Helmet + noindex) ─
+// ─── Route wrappers passing pre-filter + SEO props into Publications & Media ─
 const PublicationsHubPage = () => (
-  <>
-    <Helmet>
-      <title>Publications | WenClims — Weather and Climate Services</title>
-      <meta name="description" content="Explore WenClims publications — peer-reviewed research, policy reports, and technical briefs on climate change in South Asia." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/publications" />
-    </Helmet>
-    <PublicationsHub />
-  </>
+  <PublicationsHub
+    initialCategory="All"
+    seoTitle="Publications | WenClims — Weather and Climate Services"
+    seoDescription="Explore WenClims publications — peer-reviewed research, policy reports, and technical briefs on climate change in South Asia."
+    canonicalPath="/publications"
+  />
 );
 
 const ResearchPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Peer-Reviewed Research | WenClims</title>
-      <meta name="description" content="WenClims peer-reviewed climate research papers on South Asian weather, attribution science, and climate impact." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/publications/research" />
-    </Helmet>
-    <PublicationsHub />
-  </>
+  <PublicationsHub
+    initialCategory="Peer-Reviewed Journal"
+    seoTitle="Peer-Reviewed Research | WenClims"
+    seoDescription="WenClims peer-reviewed climate research papers on South Asian weather, attribution science, and climate impact."
+    canonicalPath="/publications/research"
+  />
 );
 
 const ReportsPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Reports | WenClims</title>
-      <meta name="description" content="WenClims technical and policy reports on climate resilience, disaster risk, and environmental governance in Pakistan." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/publications/reports" />
-    </Helmet>
-    <PublicationsHub />
-  </>
+  <PublicationsHub
+    initialCategory="Technical Report"
+    seoTitle="Reports | WenClims"
+    seoDescription="WenClims technical and policy reports on climate resilience, disaster risk, and environmental governance in Pakistan."
+    canonicalPath="/publications/reports"
+  />
 );
 
 const MediaHubPage = () => (
-  <>
-    <Helmet>
-      <title>Media Hub | WenClims</title>
-      <meta name="description" content="WenClims media — documentaries, podcasts, talkshows, blogs, and print media on climate science in South Asia." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media" />
-    </Helmet>
-    <MediaHub />
-  </>
+  <MediaHub
+    initialType="all"
+    seoTitle="Media Hub | WenClims"
+    seoDescription="WenClims media — documentaries, podcasts, talkshows, blogs, and print media on climate science in South Asia."
+    canonicalPath="/media"
+  />
 );
 
 const BlogsPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Blogs | WenClims</title>
-      <meta name="description" content="WenClims blog — expert insights, climate analysis, and policy commentary from the WenClims team." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media/blogs" />
-    </Helmet>
-    <BlogsPage />
-  </>
+  <MediaHub
+    initialType="blog"
+    seoTitle="Blogs | WenClims"
+    seoDescription="WenClims blog — expert insights, climate analysis, and policy commentary from the WenClims team."
+    canonicalPath="/media/blogs"
+  />
 );
 
 const DocumentariesPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Documentaries | WenClims</title>
-      <meta name="description" content="Climate documentaries and visual media by WenClims covering South Asian weather events and climate change." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media/documentaries" />
-    </Helmet>
-    <DocumentariesPage />
-  </>
+  <MediaHub
+    initialType="documentary"
+    seoTitle="Documentaries | WenClims"
+    seoDescription="Climate documentaries and visual media by WenClims covering South Asian weather events and climate change."
+    canonicalPath="/media/documentaries"
+  />
 );
 
 const PodcastsPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Podcasts & Radioshows | WenClims</title>
-      <meta name="description" content="Listen to WenClims podcasts and radio broadcasts on climate change, weather science, and environmental policy." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media/podcasts" />
-    </Helmet>
-    <PodcastsPage />
-  </>
+  <MediaHub
+    initialType="podcast"
+    seoTitle="Podcasts & Radioshows | WenClims"
+    seoDescription="Listen to WenClims podcasts and radio broadcasts on climate change, weather science, and environmental policy."
+    canonicalPath="/media/podcasts"
+  />
 );
 
 const TalksPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Talkshows | WenClims</title>
-      <meta name="description" content="WenClims talkshow appearances and panel discussions on climate policy, disaster risk reduction, and South Asian weather." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media/talkshows" />
-    </Helmet>
-    <TalksPage />
-  </>
+  <MediaHub
+    initialType="talkshow"
+    seoTitle="Talkshows | WenClims"
+    seoDescription="WenClims talkshow appearances and panel discussions on climate policy, disaster risk reduction, and South Asian weather."
+    canonicalPath="/media/talkshows"
+  />
 );
 
 const PrintMediaPageWrapped = () => (
-  <>
-    <Helmet>
-      <title>Print Media | WenClims</title>
-      <meta name="description" content="WenClims in print — newspaper features, magazine articles, and op-eds on climate change and weather science." />
-      <meta name="robots" content="index, follow" />
-      <link rel="canonical" href="https://wenclims.org/media/print" />
-    </Helmet>
-    <PrintMediaPage />
-  </>
+  <MediaHub
+    initialType="print"
+    seoTitle="Print Media | WenClims"
+    seoDescription="WenClims in print — newspaper features, magazine articles, and op-eds on climate change and weather science."
+    canonicalPath="/media/print"
+  />
 );
 
 const ClimateMapChart = lazy(() => import('./components/ClimateMapChart'));
+
+const ExternalRedirect = ({ to }: { to: string }) => {
+  useEffect(() => {
+    window.location.replace(to);
+  }, [to]);
+  return <PageSpinner />;
+};
 
 // ─── Home page assembly ───────────────────────────────────────────────────
 const HomePage = () => (
@@ -221,10 +196,10 @@ const HomePage = () => (
     <Introduction />
     <ServicesSlider />
     <ClimateMapChart />
-    <Events />
-    <VideoTour />
-    <Instructors />
-    <Testimonials />
+    <FeaturedProjectsSection />
+    <ClimateStoryBanner />
+    <FeaturedScientistsSection />
+    <PartnerEndorsements />
     <Blog />
     <QuoteSection />
   </main>
@@ -253,6 +228,7 @@ function AppContent() {
 
       const gsap = gsapModule.default;
       const { ScrollTrigger } = await import('gsap/ScrollTrigger');
+      if (cancelled) return;
       gsap.registerPlugin(ScrollTrigger);
 
       lenis = new Lenis({
@@ -297,14 +273,15 @@ function AppContent() {
     <div className="app">
       <EmergencyBanner />
       <Header />
-      <Suspense fallback={<PageSpinner />}>
-        <Routes>
-          {/* ── Home ─────────────────────────────────────── */}
-          <Route path="/" element={<HomePage />} />
+      <ErrorBoundary>
+        <Suspense fallback={<PageSpinner />}>
+          <Routes>
+            {/* ── Home ─────────────────────────────────────── */}
+            <Route path="/" element={<HomePage />} />
 
-          {/* ── Services & Solutions ───────────────────── */}
-          <Route path="/services" element={<main><VisionPage /></main>} />
-          <Route path="/vision" element={<Navigate to="/services" replace />} />
+            {/* ── Services & Solutions ───────────────────── */}
+            <Route path="/services" element={<main><ServicesPage /></main>} />
+            <Route path="/vision" element={<Navigate to="/services" replace />} />
 
           {/* ── Tools ────────────────────────────────────── */}
           <Route path="/tools" element={<main><ToolsPage /></main>} />
@@ -349,8 +326,8 @@ function AppContent() {
           <Route path="/grading-policy" element={<Navigate to="/publications" replace />} />
           <Route path="/course/:slug" element={<Navigate to="/media/blogs" replace />} />
           <Route path="/cookies"      element={<Navigate to="/privacy" replace />} />
-          <Route path="/login"        element={<Navigate to="/admin/login" replace />} />
-          <Route path="/signin"       element={<Navigate to="/admin/login" replace />} />
+          <Route path="/login"        element={<ExternalRedirect to="/admin/login" />} />
+          <Route path="/signin"       element={<ExternalRedirect to="/admin/login" />} />
 
           {/* ── SEO Redirects: old WordPress URLs ─────────── */}
           <Route path="/peer-reviewed-research"   element={<main><ResearchPageWrapped /></main>} />
@@ -358,10 +335,11 @@ function AppContent() {
           <Route path="/reports/*"                element={<main><ReportsPageWrapped /></main>} />
           <Route path="/blogs/*"                  element={<main><BlogsPageWrapped /></main>} />
 
-          {/* ── 404 ───────────────────────────────────────── */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </Suspense>
+            {/* ── 404 ───────────────────────────────────────── */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
       <Footer />
     </div>
   );

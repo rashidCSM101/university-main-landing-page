@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { Plus, Edit2, Trash2, FolderKanban, Upload, Image as ImageIcon, X } from 'lucide-react';
+import { Plus, Edit2, Trash2, Upload, Image as ImageIcon, X, AlertTriangle } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { useToast } from '../../context/ToastContext';
 import { compressImage, formatBytes } from '../../utils/imageCompressor';
@@ -9,6 +9,7 @@ export const ProjectsManager: React.FC = () => {
   const toast = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -27,13 +28,13 @@ export const ProjectsManager: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.getAdminProjects();
-      setItems(data);
-    } catch {
-      setItems([
-        { id: '1', title: 'Asian Development Bank Regional Climate Risk Assessment', slug: 'adb-regional-climate-risk', funder_name: 'ADB', region: 'Indus Basin', status: 'active' },
-      ]);
+      setItems(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setItems([]);
+      setError(err?.message || 'Failed to load projects.');
     } finally {
       setLoading(false);
     }
@@ -126,6 +127,32 @@ export const ProjectsManager: React.FC = () => {
         </button>
       </div>
 
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
+
       {isEditing && (
         <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem', background: '#fff', border: '2px solid #00C8C8' }}>
           <h2 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.35rem', color: '#0B1E3D', marginBottom: '1.25rem' }}>
@@ -205,7 +232,7 @@ export const ProjectsManager: React.FC = () => {
                   <Upload size={15} /> Upload Image(s) from Device
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     multiple
                     style={{ display: 'none' }}
                     onChange={async (e) => {

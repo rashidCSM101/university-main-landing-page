@@ -13,6 +13,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { sanitizeAdminUrl } from '../../utils/url';
 
 export const GlobalBannerManager: React.FC = () => {
   const toast = useToast();
@@ -53,11 +54,23 @@ export const GlobalBannerManager: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setSaveSuccess(false);
 
+    const trimmedUrl = (banner.url || '').trim();
+    let sanitizedUrl = '';
+    if (trimmedUrl) {
+      const safe = sanitizeAdminUrl(trimmedUrl, { allowRelative: true, allowMailto: true });
+      if (!safe) {
+        toast.error('Invalid Action Link URL', 'Use an internal path (e.g. /publications) or an http://, https://, or mailto: URL.');
+        return;
+      }
+      sanitizedUrl = safe;
+    }
+
+    setSaving(true);
     try {
-      await api.updateEmergencyBanner(banner);
+      await api.updateEmergencyBanner({ ...banner, url: sanitizedUrl });
+      setBanner((prev: any) => ({ ...prev, url: sanitizedUrl }));
       setSaveSuccess(true);
       toast.success('Emergency banner settings updated live!');
       setTimeout(() => setSaveSuccess(false), 4000);
@@ -320,7 +333,7 @@ export const GlobalBannerManager: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || loading}
               className="btn-teal"
               style={{ padding: '0.75rem 2rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem' }}
             >

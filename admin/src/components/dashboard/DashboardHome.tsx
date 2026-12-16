@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FileText,
@@ -13,6 +13,7 @@ import {
   BarChart3,
   PieChart,
   UserCheck,
+  AlertTriangle,
 } from 'lucide-react';
 import gsap from 'gsap';
 
@@ -24,28 +25,144 @@ import am5themes_Animated from '@amcharts/amcharts5/themes/Animated';
 import { OBFUSCATED_ADMIN_PATH, useAuth } from '../../hooks/useAuth';
 import { api } from '../../services/api';
 
+interface DashboardActivity {
+  id: string;
+  title: string;
+  category: string;
+  time: string;
+  user: string;
+  status: string;
+  link: string;
+}
+
 export const DashboardHome: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   const xyChartRef = useRef<HTMLDivElement>(null);
   const pieChartRef = useRef<HTMLDivElement>(null);
-  const [counts, setCounts] = React.useState<{
+
+  const isSuperAdmin = user?.role === 'super_admin';
+  const isPowerUser = isSuperAdmin || user?.role === 'admin';
+
+  const [counts, setCounts] = useState<{
     mediaCount?: number;
     pubCount?: number;
     projectCount?: number;
     toolsCount?: number;
   }>({});
+  const [recentActivities, setRecentActivities] = useState<DashboardActivity[]>([]);
+  const [mediaBreakdown, setMediaBreakdown] = useState<Array<{ category: string; value: number }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDashboardData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [mediaRes, pubsRes, projectsRes, toolsRes, healthRes, logsRes] = await Promise.allSettled([
+        api.getAdminMedia(),
+        api.getAdminPublications(),
+        isPowerUser ? api.getAdminProjects() : Promise.resolve(null),
+        isPowerUser ? api.getAdminTools() : Promise.resolve(null),
+        isSuperAdmin ? api.getSystemHealth() : Promise.resolve(null),
+        isSuperAdmin ? api.getAuditLogs() : Promise.resolve(null),
+      ]);
+
+      const anyCoreFailed =
+        mediaRes.status === 'rejected' &&
+        pubsRes.status === 'rejected' &&
+        (!isSuperAdmin || healthRes.status === 'rejected');
+
+      if (anyCoreFailed) {
+        const firstErr =
+          (mediaRes.status === 'rejected' && mediaRes.reason?.message) ||
+          (pubsRes.status === 'rejected' && pubsRes.reason?.message) ||
+          'Unable to load dashboard metrics from the server.';
+        setError(firstErr);
+        setCounts({});
+        setRecentActivities([]);
+        setMediaBreakdown([]);
+        return;
+      }
+
+      const mediaList = mediaRes.status === 'fulfilled' && Array.isArray(mediaRes.value) ? mediaRes.value : [];
+      const pubsList = pubsRes.status === 'fulfilled' && Array.isArray(pubsRes.value) ? pubsRes.value : [];
+      const projectsList = projectsRes.status === 'fulfilled' && Array.isArray(projectsRes.value) ? projectsRes.value : null;
+      const toolsList = toolsRes.status === 'fulfilled' && Array.isArray(toolsRes.value) ? toolsRes.value : null;
+      const healthData = healthRes.status === 'fulfilled' ? healthRes.value : null;
+      const logsList = logsRes.status === 'fulfilled' && Array.isArray(logsRes.value) ? logsRes.value : [];
+
+      setCounts({
+        mediaCount: healthData?.counts?.media ?? mediaList.length,
+        pubCount: healthData?.counts?.publications ?? pubsList.length,
+        projectCount: healthData?.counts?.projects ?? (projectsList ? projectsList.length : undefined),
+        toolsCount: toolsList ? toolsList.length : undefined,
+      });
+
+      // Compute real content breakdown for pie chart
+      const typeCounts: Record<string, number> = {
+        'Blogs & Articles': mediaList.filter((m: any) => m.type === 'blog').length,
+        'Research Papers': pubsList.length,
+        'Talkshow Videos': mediaList.filter((m: any) => m.type === 'talkshow').length,
+        Podcasts: mediaList.filter((m: any) => m.type === 'podcast').length,
+        Documentaries: mediaList.filter((m: any) => m.type === 'documentary').length,
+      };
+      setMediaBreakdown(
+        Object.entries(typeCounts)
+          .filter(([, v]) => v > 0)
+          .map(([category, value]) => ({ category, value }))
+      );
+
+      // Build real recent activity feed
+      if (isSuperAdmin && logsList.length > 0) {
+        setRecentActivities(
+          logsList.slice(0, 6).map((log: any, idx: number) => ({
+            id: String(log.id || idx),
+            title: (log.action || 'System Event').replace(/_/g, ' '),
+            category: log.entity || 'System',
+            time: log.created_at ? new Date(log.created_at).toLocaleString() : 'Recent',
+            user: log.user_email || 'Admin User',
+            status: (log.action || '').includes('DELETE') || (log.action || '').includes('FAILED') ? 'alert' : 'logged',
+            link: `${OBFUSCATED_ADMIN_PATH}/audit`,
+          }))
+        );
+      } else {
+        const recentContent: DashboardActivity[] = [
+          ...mediaList.slice(0, 3).map((m: any) => ({
+            id: `media-${m.id}`,
+            title: m.title || 'Untitled Media',
+            category: m.type || 'Media',
+            time: m.created_at ? new Date(m.created_at).toLocaleDateString() : 'Recent',
+            user: m.author_name || 'Author',
+            status: m.status || 'published',
+            link: `${OBFUSCATED_ADMIN_PATH}/media`,
+          })),
+          ...pubsList.slice(0, 3).map((p: any) => ({
+            id: `pub-${p.id}`,
+            title: p.title || 'Untitled Publication',
+            category: 'Publications',
+            time: p.published_date || 'Recent',
+            user: p.author_name || 'Author',
+            status: p.status || 'published',
+            link: `${OBFUSCATED_ADMIN_PATH}/publications`,
+          })),
+        ];
+        setRecentActivities(recentContent.slice(0, 5));
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load dashboard overview.');
+      setCounts({});
+      setRecentActivities([]);
+      setMediaBreakdown([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isPowerUser, isSuperAdmin]);
 
   useEffect(() => {
-    api.getSystemHealth()
-      .then((res) => {
-        if (res && res.stats) {
-          setCounts(res.stats);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    loadDashboardData();
+  }, [loadDashboardData]);
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -69,7 +186,7 @@ export const DashboardHome: React.FC = () => {
     return () => ctx.revert();
   }, []);
 
-  // amCharts 5 Setup: Monthly Reader & Attribution Analytics Chart
+  // amCharts 5 Setup: Platform Inventory Bar Chart (backed by live counts)
   useEffect(() => {
     if (!xyChartRef.current) return;
 
@@ -79,20 +196,14 @@ export const DashboardHome: React.FC = () => {
 
     const chart = root.container.children.push(
       am5xy.XYChart.new(root, {
-        panX: true,
+        panX: false,
         panY: false,
-        wheelX: 'panX',
-        wheelY: 'zoomX',
-        pinchZoomX: true,
       })
     );
 
-    const cursor = chart.set('cursor', am5xy.XYCursor.new(root, {}));
-    cursor.lineY.set('visible', false);
-
     const xAxis = chart.xAxes.push(
       am5xy.CategoryAxis.new(root, {
-        categoryField: 'month',
+        categoryField: 'section',
         renderer: am5xy.AxisRendererX.new(root, { minGridDistance: 30 }),
         tooltip: am5.Tooltip.new(root, {}),
       })
@@ -100,76 +211,52 @@ export const DashboardHome: React.FC = () => {
 
     const yAxis = chart.yAxes.push(
       am5xy.ValueAxis.new(root, {
+        min: 0,
         renderer: am5xy.AxisRendererY.new(root, {}),
       })
     );
 
-    const data = [
-      { month: 'Jan', readers: 1200, publications: 400 },
-      { month: 'Feb', readers: 1900, publications: 650 },
-      { month: 'Mar', readers: 2400, publications: 900 },
-      { month: 'Apr', readers: 3100, publications: 1200 },
-      { month: 'May', readers: 4800, publications: 1800 },
-      { month: 'Jun', readers: 5200, publications: 2200 },
-      { month: 'Jul', readers: 6900, publications: 2850 },
+    const chartData = [
+      { section: 'Media', total: counts.mediaCount ?? 0 },
+      { section: 'Publications', total: counts.pubCount ?? 0 },
+      ...(isPowerUser ? [{ section: 'Projects', total: counts.projectCount ?? 0 }] : []),
+      ...(isPowerUser ? [{ section: 'Tools', total: counts.toolsCount ?? 0 }] : []),
     ];
 
-    xAxis.data.setAll(data);
+    xAxis.data.setAll(chartData);
 
-    const series1 = chart.series.push(
-      am5xy.SmoothedXLineSeries.new(root, {
-        name: 'Website Readers',
-        xAxis: xAxis,
-        yAxis: yAxis,
-        valueYField: 'readers',
-        categoryXField: 'month',
-        stroke: am5.color('#00C8C8'),
+    const series = chart.series.push(
+      am5xy.ColumnSeries.new(root, {
+        name: 'Records',
+        xAxis,
+        yAxis,
+        valueYField: 'total',
+        categoryXField: 'section',
+        fill: am5.color('#00C8C8'),
+        stroke: am5.color('#00A3A3'),
         tooltip: am5.Tooltip.new(root, {
-          labelText: '[bold]{name}[/]: {valueY}',
+          labelText: '[bold]{categoryX}[/]: {valueY}',
         }),
       })
     );
 
-    series1.strokes.template.setAll({ strokeWidth: 3 });
-    series1.fills.template.setAll({
-      fillOpacity: 0.25,
-      visible: true,
-      fill: am5.color('#00C8C8'),
+    series.columns.template.setAll({
+      cornerRadiusTL: 8,
+      cornerRadiusTR: 8,
+      maxWidth: 56,
     });
-    series1.data.setAll(data);
-
-    const series2 = chart.series.push(
-      am5xy.SmoothedXLineSeries.new(root, {
-        name: 'Research Downloads',
-        xAxis: xAxis,
-        yAxis: yAxis,
-        valueYField: 'publications',
-        categoryXField: 'month',
-        stroke: am5.color('#1A3461'),
-        tooltip: am5.Tooltip.new(root, {
-          labelText: '[bold]{name}[/]: {valueY}',
-        }),
-      })
-    );
-
-    series2.strokes.template.setAll({ strokeWidth: 3 });
-    series2.data.setAll(data);
-
-    const legend = chart.children.push(am5.Legend.new(root, { centerX: am5.p50, x: am5.p50 }));
-    legend.data.setAll(chart.series.values);
-
-    series1.appear(1000);
-    series2.appear(1000);
-    chart.appear(1000, 100);
+    series.data.setAll(chartData);
+    series.appear(800);
+    chart.appear(800, 100);
 
     return () => {
       root.dispose();
     };
-  }, []);
+  }, [counts, isPowerUser]);
 
-  // amCharts 5 Setup: Content Distribution Donut Chart
+  // amCharts 5 Setup: Content Distribution Donut Chart (live counts)
   useEffect(() => {
-    if (!pieChartRef.current) return;
+    if (!pieChartRef.current || mediaBreakdown.length === 0) return;
 
     const root = am5.Root.new(pieChartRef.current);
     root._logo?.dispose();
@@ -197,15 +284,7 @@ export const DashboardHome: React.FC = () => {
       am5.color('#8b5cf6'),
     ]);
 
-    const pieData = [
-      { category: 'Blogs & Articles', value: 45 },
-      { category: 'Research Reports', value: 24 },
-      { category: 'Talkshow Videos', value: 18 },
-      { category: 'Podcasts', value: 12 },
-      { category: 'Documentaries', value: 10 },
-    ];
-
-    series.data.setAll(pieData);
+    series.data.setAll(mediaBreakdown);
     series.labels.template.set('forceHidden', true);
     series.ticks.template.set('forceHidden', true);
 
@@ -219,19 +298,18 @@ export const DashboardHome: React.FC = () => {
     );
 
     legend.data.setAll(series.slices.values);
-    series.appear(1000, 100);
+    series.appear(800, 100);
 
     return () => {
       root.dispose();
     };
-  }, []);
+  }, [mediaBreakdown]);
 
   const stats = [
     {
       label: 'Published Blogs & Media',
-      value: counts.mediaCount !== undefined ? String(counts.mediaCount) : '12',
-      change: 'Dynamic live items',
-      isUp: true,
+      value: loading ? '...' : counts.mediaCount !== undefined ? String(counts.mediaCount) : '--',
+      change: 'Live database count',
       icon: FileText,
       iconBg: '#00A3A3',
       iconColor: '#FFFFFF',
@@ -242,9 +320,8 @@ export const DashboardHome: React.FC = () => {
     },
     {
       label: 'Publications & Reports',
-      value: counts.pubCount !== undefined ? String(counts.pubCount) : '8',
+      value: loading ? '...' : counts.pubCount !== undefined ? String(counts.pubCount) : '--',
       change: 'Active research',
-      isUp: true,
       icon: BookOpen,
       iconBg: '#2563EB',
       iconColor: '#FFFFFF',
@@ -253,48 +330,46 @@ export const DashboardHome: React.FC = () => {
       badgeColor: '#1D4ED8',
       link: `${OBFUSCATED_ADMIN_PATH}/publications`,
     },
-    {
-      label: 'Active Projects & Grants',
-      value: counts.projectCount !== undefined ? String(counts.projectCount) : '6',
-      change: 'Ongoing regional',
-      isUp: true,
-      icon: FolderKanban,
-      iconBg: '#D97706',
-      iconColor: '#FFFFFF',
-      accentColor: '#D97706',
-      badgeBg: 'rgba(217,119,6,0.15)',
-      badgeColor: '#B45309',
-      link: `${OBFUSCATED_ADMIN_PATH}/projects`,
-    },
-    {
-      label: 'Sector Tools Active',
-      value: counts.toolsCount !== undefined ? String(counts.toolsCount) : '5',
-      change: '100% operational',
-      isUp: true,
-      icon: Wrench,
-      iconBg: '#059669',
-      iconColor: '#FFFFFF',
-      accentColor: '#059669',
-      badgeBg: 'rgba(5,150,105,0.12)',
-      badgeColor: '#047857',
-      link: `${OBFUSCATED_ADMIN_PATH}/tools`,
-    },
-  ];
-
-  const recentActivities = [
-    { title: 'New Peer-Reviewed Paper Published', category: 'Publications', time: '10 mins ago', user: 'Dr. Rashid', status: 'published', link: `${OBFUSCATED_ADMIN_PATH}/publications` },
-    { title: 'Updated ADB Regional Climate Project', category: 'Projects', time: '1 hour ago', user: 'Editor User', status: 'updated', link: `${OBFUSCATED_ADMIN_PATH}/projects` },
-    { title: 'Drafted "Heatwave Vulnerability in Sindh"', category: 'Blogs', time: '3 hours ago', user: 'Dr. Rashid', status: 'draft', link: `${OBFUSCATED_ADMIN_PATH}/media` },
-    { title: 'Added Meteorological Sector Tool', category: 'Tools', time: 'Yesterday', user: 'Dr. Rashid', status: 'published', link: `${OBFUSCATED_ADMIN_PATH}/tools` },
-    { title: 'Team Member Profile Updated', category: 'Team', time: '2 days ago', user: 'Super Admin', status: 'updated', link: `${OBFUSCATED_ADMIN_PATH}/team` },
+    ...(isPowerUser
+      ? [
+          {
+            label: 'Active Projects & Grants',
+            value: loading ? '...' : counts.projectCount !== undefined ? String(counts.projectCount) : '--',
+            change: 'Ongoing regional',
+            icon: FolderKanban,
+            iconBg: '#D97706',
+            iconColor: '#FFFFFF',
+            accentColor: '#D97706',
+            badgeBg: 'rgba(217,119,6,0.15)',
+            badgeColor: '#B45309',
+            link: `${OBFUSCATED_ADMIN_PATH}/projects`,
+          },
+          {
+            label: 'Sector Tools Active',
+            value: loading ? '...' : counts.toolsCount !== undefined ? String(counts.toolsCount) : '--',
+            change: 'Registered tools',
+            icon: Wrench,
+            iconBg: '#059669',
+            iconColor: '#FFFFFF',
+            accentColor: '#059669',
+            badgeBg: 'rgba(5,150,105,0.12)',
+            badgeColor: '#047857',
+            link: `${OBFUSCATED_ADMIN_PATH}/tools`,
+          },
+        ]
+      : []),
   ];
 
   const quickActions = [
-    { name: 'My Profile & Bio', icon: UserCheck, desc: 'Edit bio, qualification, specialization & photo', link: `${OBFUSCATED_ADMIN_PATH}/team` },
+    { name: 'My Profile & Bio', icon: UserCheck, desc: 'Edit bio, qualification, specialization & photo', link: `${OBFUSCATED_ADMIN_PATH}/my-profile` },
     { name: 'New Blog Post', icon: FileText, desc: 'Rich text article for Media Hub', link: `${OBFUSCATED_ADMIN_PATH}/media` },
     { name: 'Add Publication', icon: BookOpen, desc: 'Peer-reviewed research or policy report', link: `${OBFUSCATED_ADMIN_PATH}/publications` },
-    { name: 'Create Project', icon: FolderKanban, desc: 'Funder grant or climate initiative', link: `${OBFUSCATED_ADMIN_PATH}/projects` },
-    { name: 'Update Sector Tool', icon: Wrench, desc: 'Interactive climate model tool link', link: `${OBFUSCATED_ADMIN_PATH}/tools` },
+    ...(isPowerUser
+      ? [
+          { name: 'Create Project', icon: FolderKanban, desc: 'Funder grant or climate initiative', link: `${OBFUSCATED_ADMIN_PATH}/projects` },
+          { name: 'Update Sector Tool', icon: Wrench, desc: 'Interactive climate model tool link', link: `${OBFUSCATED_ADMIN_PATH}/tools` },
+        ]
+      : []),
   ];
 
   return (
@@ -304,7 +379,7 @@ export const DashboardHome: React.FC = () => {
         className="glass-panel"
         style={{
           padding: '1.75rem 2rem',
-          marginBottom: '2rem',
+          marginBottom: '1.75rem',
           background: '#0B1E3D',
           color: '#fff',
           border: '1px solid rgba(255,255,255,0.08)',
@@ -319,10 +394,10 @@ export const DashboardHome: React.FC = () => {
               <Sparkles size={14} /> Control Dashboard
             </div>
             <h1 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.85rem', fontWeight: 800, color: '#fff', margin: 0 }}>
-              Welcome back, {user?.name || 'Administrator'}
+              Welcome back, {user?.name || 'Admin User'}
             </h1>
             <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', marginTop: '0.35rem', maxWidth: '600px' }}>
-              All climate research feeds, media publications, and sector tools are currently synced and operational.
+              Manage climate research feeds, media publications, and platform content from one console.
             </p>
           </div>
 
@@ -338,7 +413,33 @@ export const DashboardHome: React.FC = () => {
         </div>
       </div>
 
-      {/* Responsive 4-Card Grid */}
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadDashboardData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Responsive Stat Cards Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1.25rem', marginBottom: '2rem' }}>
         {stats.map((stat, i) => {
           const Icon = stat.icon;
@@ -396,9 +497,9 @@ export const DashboardHome: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <div>
               <h3 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.15rem', fontWeight: 700, color: '#0B1E3D', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <BarChart3 size={18} color="#00C8C8" /> Monthly Reader &amp; Attribution Analytics
+                <BarChart3 size={18} color="#00C8C8" /> Live Content Inventory
               </h3>
-              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>Interactive amCharts 5 growth trends</p>
+              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>Current records stored across portal modules</p>
             </div>
           </div>
           <div ref={xyChartRef} style={{ width: '100%', height: '280px' }} />
@@ -410,10 +511,16 @@ export const DashboardHome: React.FC = () => {
               <h3 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.15rem', fontWeight: 700, color: '#0B1E3D', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <PieChart size={18} color="#00C8C8" /> Content Distribution Breakdown
               </h3>
-              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>Media types breakdown across portal</p>
+              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>Media and research types across portal</p>
             </div>
           </div>
-          <div ref={pieChartRef} style={{ width: '100%', height: '280px' }} />
+          {mediaBreakdown.length === 0 ? (
+            <div style={{ height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94A3B8', fontSize: '0.875rem' }}>
+              {loading ? 'Loading chart data...' : 'No content records available yet.'}
+            </div>
+          ) : (
+            <div ref={pieChartRef} style={{ width: '100%', height: '280px' }} />
+          )}
         </div>
       </div>
 
@@ -474,73 +581,87 @@ export const DashboardHome: React.FC = () => {
               <h3 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.15rem', fontWeight: 700, color: '#0B1E3D', margin: 0 }}>
                 Recent Platform Activity
               </h3>
-              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>Audit trail &amp; content status updates</p>
+              <p style={{ fontSize: '0.8rem', color: '#6B7A95', margin: 0 }}>
+                {isSuperAdmin ? 'Live audit trail & security events' : 'Latest content submissions and updates'}
+              </p>
             </div>
-            <button
-              onClick={() => navigate(`${OBFUSCATED_ADMIN_PATH}/audit`)}
-              className="btn-ghost"
-              style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}
-            >
-              View All Log <ArrowUpRight size={13} />
-            </button>
+            {isSuperAdmin && (
+              <button
+                onClick={() => navigate(`${OBFUSCATED_ADMIN_PATH}/audit`)}
+                className="btn-ghost"
+                style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}
+              >
+                View All Log <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {recentActivities.map((act, i) => (
-              <div
-                key={i}
-                onClick={() => navigate(act.link)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '10px',
-                  background: '#F8FAFC',
-                  border: '1px solid #E8ECF2',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#ffffff';
-                  e.currentTarget.style.borderColor = '#00C8C8';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = '#F8FAFC';
-                  e.currentTarget.style.borderColor = '#E8ECF2';
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden' }}>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#00C8C8', flexShrink: 0 }} />
-                  <div style={{ overflow: 'hidden' }}>
-                    <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0B1E3D', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {act.title}
-                    </div>
-                    <div style={{ fontSize: '0.7rem', color: '#6B7A95', display: 'flex', gap: '0.5rem', marginTop: '0.1rem' }}>
-                      <span>{act.category}</span>
-                      <span>•</span>
-                      <span>{act.user}</span>
-                      <span>•</span>
-                      <span><Clock size={10} style={{ display: 'inline', marginRight: '2px' }} />{act.time}</span>
-                    </div>
-                  </div>
-                </div>
-                <span
+            {loading ? (
+              <div style={{ padding: '2rem', textAlign: 'center', color: '#6B7A95', fontSize: '0.85rem' }}>
+                Loading recent activity...
+              </div>
+            ) : recentActivities.length === 0 ? (
+              <div style={{ padding: '2rem', textAlign: 'center', color: '#6B7A95', fontSize: '0.85rem' }}>
+                No recent activity recorded yet.
+              </div>
+            ) : (
+              recentActivities.map((act) => (
+                <div
+                  key={act.id}
+                  onClick={() => navigate(act.link)}
                   style={{
-                    fontSize: '0.65rem',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    padding: '0.2rem 0.5rem',
-                    borderRadius: '999px',
-                    background: act.status === 'published' ? 'rgba(0,200,200,0.12)' : 'rgba(232,197,71,0.2)',
-                    color: act.status === 'published' ? '#48b302' : '#B58D00',
-                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '10px',
+                    background: '#F8FAFC',
+                    border: '1px solid #E8ECF2',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#ffffff';
+                    e.currentTarget.style.borderColor = '#00C8C8';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#F8FAFC';
+                    e.currentTarget.style.borderColor = '#E8ECF2';
                   }}
                 >
-                  {act.status}
-                </span>
-              </div>
-            ))}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', overflow: 'hidden' }}>
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#00C8C8', flexShrink: 0 }} />
+                    <div style={{ overflow: 'hidden' }}>
+                      <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#0B1E3D', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {act.title}
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#6B7A95', display: 'flex', gap: '0.5rem', marginTop: '0.1rem' }}>
+                        <span>{act.category}</span>
+                        <span>•</span>
+                        <span>{act.user}</span>
+                        <span>•</span>
+                        <span><Clock size={10} style={{ display: 'inline', marginRight: '2px' }} />{act.time}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      padding: '0.2rem 0.5rem',
+                      borderRadius: '999px',
+                      background: act.status === 'published' || act.status === 'logged' ? 'rgba(0,200,200,0.12)' : 'rgba(232,197,71,0.2)',
+                      color: act.status === 'published' || act.status === 'logged' ? '#48b302' : '#B58D00',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {act.status}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

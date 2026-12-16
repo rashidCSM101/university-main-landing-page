@@ -11,6 +11,17 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+// Rate Limiter for Public Contact Inquiry Submissions (5 submissions per 15 minutes per IP)
+export const contactRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many contact inquiries submitted from this IP address. Please try again later.',
+  },
+});
+
 // General API Rate Limiter (100 requests per minute per IP)
 export const apiRateLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute

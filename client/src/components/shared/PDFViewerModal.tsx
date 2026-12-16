@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, FileText, Download, ExternalLink, ArrowUpRight } from 'lucide-react';
+import { sanitizeHttpUrl } from '../../utils/url';
 
 interface PDFViewerModalProps {
   isOpen: boolean;
@@ -18,13 +19,16 @@ export const PDFViewerModal: React.FC<PDFViewerModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
+  const safePdfUrl = sanitizeHttpUrl(pdfUrl);
+  const safeExternalUrl = sanitizeHttpUrl(externalUrl);
+
   const isPdf = (() => {
-    if (!pdfUrl) return false;
-    const clean = pdfUrl.trim().toLowerCase().split('?')[0];
+    if (!safePdfUrl) return false;
+    const clean = safePdfUrl.toLowerCase().split(/[?#]/)[0];
     return clean.endsWith('.pdf') || clean.includes('/assets/docs/') || clean.includes('/uploads/pdf/');
   })();
 
-  const redirectUrl = externalUrl || pdfUrl;
+  const redirectUrl = safeExternalUrl || safePdfUrl;
 
   return (
     <div
@@ -127,13 +131,15 @@ export const PDFViewerModal: React.FC<PDFViewerModalProps> = ({
         </div>
 
         {/* Content Body */}
-        {isPdf ? (
+        {isPdf && safePdfUrl ? (
           <div style={{ flex: 1, background: '#F1F5F9', position: 'relative' }}>
             <iframe
-              src={pdfUrl}
+              src={safePdfUrl}
               title={title}
               width="100%"
               height="100%"
+              sandbox="allow-scripts allow-same-origin allow-popups"
+              referrerPolicy="no-referrer"
               style={{ border: 'none' }}
             />
           </div>

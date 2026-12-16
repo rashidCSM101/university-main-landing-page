@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { Plus, KeyRound, Copy, CheckCheck, RefreshCw, Trash2, ShieldAlert, Sparkles, X, User, UserX, AlertTriangle } from 'lucide-react';
+import { Plus, KeyRound, Copy, CheckCheck, RefreshCw, Trash2, Sparkles, X, UserX, AlertTriangle } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../context/ToastContext';
@@ -223,8 +223,12 @@ const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, name, email
   const [copied, setCopied] = useState(false);
   if (!isOpen) return null;
 
+  const portalUrl = `${window.location.origin}/admin/`;
+
   const handleCopy = () => {
-    navigator.clipboard.writeText(`WenClims Login Details:\n\nName: ${name}\nLogin URL: https://hex-byte.tech/admin/\nEmail: ${email}\nTemporary Password: ${password}`);
+    navigator.clipboard
+      .writeText(`WenClims Login Details:\n\nName: ${name}\nLogin URL: ${portalUrl}\nEmail: ${email}\nTemporary Password: ${password}`)
+      .catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -319,7 +323,7 @@ const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, name, email
               Portal URL
             </div>
             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0B1E3D' }}>
-              https://hex-byte.tech/admin/
+              {portalUrl}
             </div>
           </div>
           <div style={{ marginBottom: '0.85rem' }}>
@@ -397,9 +401,14 @@ export const UsersManager: React.FC = () => {
 
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Status Toggle Confirmation Modal State
+  const [statusTarget, setStatusTarget] = useState<{ id: string; name: string; email: string; is_active: boolean; role: string } | null>(null);
+  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
   // Custom UI Reset Confirmation Modal State
   const [resetTarget, setResetTarget] = useState<{ id: string; name: string; email: string } | null>(null);
@@ -417,10 +426,13 @@ export const UsersManager: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
-      setUsers(await api.getAdminUsers());
-    } catch {
+      const data = await api.getAdminUsers();
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err: any) {
       setUsers([]);
+      setError(err?.message || 'Failed to load user accounts.');
     } finally {
       setLoading(false);
     }
@@ -491,13 +503,40 @@ export const UsersManager: React.FC = () => {
     }
   };
 
-  const handleStatusToggle = async (id: string) => {
+  const canToggleUserStatus = (target: any): boolean => {
+    if (!target || target.id === user?.id) return false;
+    if (!isSuperAdmin && (target.role === 'super_admin' || target.role === 'admin')) {
+      return false;
+    }
+    return true;
+  };
+
+  const handleRequestStatusToggle = (target: any) => {
+    if (!canToggleUserStatus(target)) {
+      toast.warning('You do not have permission to change the status of this account.');
+      return;
+    }
+    setStatusTarget({
+      id: target.id,
+      name: target.name,
+      email: target.email,
+      is_active: Boolean(target.is_active),
+      role: target.role,
+    });
+  };
+
+  const confirmStatusToggle = async () => {
+    if (!statusTarget || !canToggleUserStatus(statusTarget)) return;
+    setIsTogglingStatus(true);
     try {
-      await api.toggleUserStatus(id);
-      toast.success('User status toggled.');
+      await api.toggleUserStatus(statusTarget.id);
+      toast.success(statusTarget.is_active ? 'User account deactivated.' : 'User account activated.');
+      setStatusTarget(null);
       loadData();
     } catch (err: any) {
       toast.error('Failed to toggle status', err?.message);
+    } finally {
+      setIsTogglingStatus(false);
     }
   };
 
@@ -531,6 +570,32 @@ export const UsersManager: React.FC = () => {
           <Plus size={18} /> Add New User Account
         </button>
       </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* ── Create User Form ── */}
       {isEditing && (
@@ -660,26 +725,28 @@ export const UsersManager: React.FC = () => {
                       </button>
                     )}
 
-                    <button
-                      onClick={() => handleStatusToggle(u.id)}
-                      className="btn-ghost"
-                      style={{
-                        fontSize: '0.78rem',
-                        padding: '0.35rem 0.65rem',
-                        color: u.is_active ? '#d97706' : '#16a34a',
-                        background: u.is_active ? 'rgba(217, 119, 6, 0.08)' : 'rgba(22, 163, 74, 0.08)',
-                        borderRadius: '8px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.3rem',
-                        fontWeight: 600,
-                        border: '1px solid rgba(0,0,0,0.06)',
-                      }}
-                      title={u.is_active ? 'Deactivate Account' : 'Activate Account'}
-                    >
-                      <UserX size={13} />
-                      {u.is_active ? 'Deactivate' : 'Activate'}
-                    </button>
+                    {canToggleUserStatus(u) && (
+                      <button
+                        onClick={() => handleRequestStatusToggle(u)}
+                        className="btn-ghost"
+                        style={{
+                          fontSize: '0.78rem',
+                          padding: '0.35rem 0.65rem',
+                          color: u.is_active ? '#d97706' : '#16a34a',
+                          background: u.is_active ? 'rgba(217, 119, 6, 0.08)' : 'rgba(22, 163, 74, 0.08)',
+                          borderRadius: '8px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.3rem',
+                          fontWeight: 600,
+                          border: '1px solid rgba(0,0,0,0.06)',
+                        }}
+                        title={u.is_active ? 'Deactivate Account' : 'Activate Account'}
+                      >
+                        <UserX size={13} />
+                        {u.is_active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    )}
 
                     {isSuperAdmin && u.id !== user?.id && (
                       <button
@@ -728,6 +795,94 @@ export const UsersManager: React.FC = () => {
         password={credModal.password}
         onClose={() => setCredModal({ open: false, name: '', email: '', password: '' })}
       />
+
+      {/* ── Status Toggle Confirmation Modal ── */}
+      {statusTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(11, 30, 61, 0.78)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+          }}
+          onClick={() => !isTogglingStatus && setStatusTarget(null)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '24px',
+              padding: '2rem',
+              width: '100%',
+              maxWidth: '460px',
+              boxShadow: '0 30px 70px rgba(11, 30, 61, 0.35)',
+              border: '1.5px solid rgba(217, 119, 6, 0.3)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '50%',
+                background: statusTarget.is_active ? 'rgba(217, 119, 6, 0.12)' : 'rgba(22, 163, 74, 0.12)',
+                color: statusTarget.is_active ? '#d97706' : '#16a34a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 1rem',
+              }}
+            >
+              <UserX size={28} />
+            </div>
+            <h3 style={{ fontFamily: 'Outfit, sans-serif', fontSize: '1.3rem', fontWeight: 800, color: '#0B1E3D', margin: '0 0 0.5rem' }}>
+              {statusTarget.is_active ? 'Deactivate User Account?' : 'Activate User Account?'}
+            </h3>
+            <p style={{ fontSize: '0.875rem', color: '#64748B', lineHeight: 1.5, marginBottom: '1.5rem' }}>
+              Are you sure you want to {statusTarget.is_active ? 'deactivate' : 'reactivate'}{' '}
+              <strong>{statusTarget.name}</strong> ({statusTarget.email})?
+              {statusTarget.is_active ? ' They will immediately lose access to the admin console.' : ' They will be able to sign in again.'}
+            </p>
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <button
+                type="button"
+                onClick={() => setStatusTarget(null)}
+                disabled={isTogglingStatus}
+                className="btn-ghost"
+                style={{ flex: 1, padding: '0.75rem', border: '1px solid #CBD5E1', borderRadius: '12px', fontWeight: 700 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmStatusToggle}
+                disabled={isTogglingStatus}
+                style={{
+                  flex: 1.3,
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: statusTarget.is_active ? '#d97706' : '#16a34a',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {isTogglingStatus
+                  ? 'Updating...'
+                  : statusTarget.is_active
+                    ? 'Confirm Deactivate'
+                    : 'Confirm Activate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Delete Confirmation Modal ── */}
       <DeleteConfirmModal

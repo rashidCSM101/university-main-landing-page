@@ -13,17 +13,22 @@ router.use(requireRole('super_admin'));
  */
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { action, limit = '50', offset = '0' } = req.query;
-    let text = 'SELECT * FROM audit_logs WHERE 1=1';
+    const { action, limit, offset } = req.query;
+    let text =
+      'SELECT id, user_id, user_email, action, entity, entity_id, ip_address, details, created_at FROM audit_logs WHERE 1=1';
     const params: any[] = [];
 
-    if (action) {
-      params.push(action);
-      text += ` AND action = $${params.length}`;
+    if (typeof action === 'string' && action.trim() !== '' && action.trim() !== 'all') {
+      const escapedAction = action.trim().replace(/[\\%_]/g, '\\$&');
+      params.push(escapedAction);
+      text += ` AND action ILIKE '%' || $${params.length} || '%' ESCAPE '\\'`;
     }
 
-    const parsedLimit = Math.min(Math.max(parseInt(limit as string, 10) || 50, 1), 200);
-    const parsedOffset = Math.max(parseInt(offset as string, 10) || 0, 0);
+    const rawLimit = typeof limit === 'string' ? parseInt(limit, 10) : 50;
+    const rawOffset = typeof offset === 'string' ? parseInt(offset, 10) : 0;
+    const parsedLimit = Math.min(Math.max(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 50, 1), 200);
+    const parsedOffset = Math.max(Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0, 0);
+
     text += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(parsedLimit, parsedOffset);
 

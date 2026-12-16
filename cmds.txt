@@ -1,0 +1,18 @@
+cd /var/www/lms && git pull origin wethar-climate-dashbord && cd admin && npm run build
+
+
+cd /var/www/lms && git pull origin wethar-climate-dashbord && cd admin && npm run build
+cd /var/www/lms
+git pull origin wethar-climate-dashbord
+
+# 1. Build the admin dashboard
+cd admin
+npm run build
+
+# 2. Build and restart backend API
+cd ../server
+npm run build
+pm2 restart wenclims-api
+
+# 3. Check status
+pm2 status

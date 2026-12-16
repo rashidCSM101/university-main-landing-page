@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import heroBgFallback from '../../../assets/images/1.webp?url';
+import projectsHeroImg from '../../../assets/images/project-hero.avif?url';
 import ProjectsMapChart from '../ProjectsMapChart';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -116,7 +117,7 @@ export const ProjectsCatalogPage = () => {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
-  const [bgImage, setBgImage] = useState<string>('/assets/images/projects-hero.png');
+  const [bgImage, setBgImage] = useState<string>(projectsHeroImg);
 
   // Fetch dynamic projects data from Express backend API
   const fetchProjectsData = async () => {

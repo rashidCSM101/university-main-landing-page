@@ -17,6 +17,14 @@ export interface CompressionOptions {
  * @param options Compression configuration (defaults: max 1200px, 80% quality, WebP)
  * @returns Promise<string> Base64 data URL
  */
+const ALLOWED_RASTER_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+]);
+
 export async function compressImage(
   file: File,
   options: CompressionOptions = {}
@@ -28,6 +36,17 @@ export async function compressImage(
     format = 'image/webp',
   } = options;
 
+  const mimeType = (file.type || '').toLowerCase();
+  const fileName = (file.name || '').toLowerCase();
+
+  if (mimeType === 'image/svg+xml' || fileName.endsWith('.svg')) {
+    throw new Error('SVG files are not allowed for security reasons. Please upload a PNG, JPG, WebP, or GIF image.');
+  }
+
+  if (!ALLOWED_RASTER_MIME_TYPES.has(mimeType)) {
+    throw new Error('Unsupported image format. Please upload a PNG, JPG, WebP, or GIF image.');
+  }
+
   const originalSize = file.size;
 
   return new Promise((resolve, reject) => {
@@ -38,17 +57,6 @@ export async function compressImage(
       const src = event.target?.result as string;
       if (!src) {
         reject(new Error('Empty image file.'));
-        return;
-      }
-
-      // If already an SVG, do not compress
-      if (file.type === 'image/svg+xml') {
-        resolve({
-          dataUrl: src,
-          originalSize,
-          compressedSize: originalSize,
-          format: 'svg',
-        });
         return;
       }
 

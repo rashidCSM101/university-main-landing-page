@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { fetchTools } from '../services/api';
+import { sanitizeHttpUrl } from '../utils/url';
 import {
   Wrench,
   ExternalLink,
@@ -68,7 +70,7 @@ const fallbackTools: ToolItem[] = [
     title: 'Heatwave & Wet-Bulb Stress Monitor',
     sector: 'Climate',
     description: 'Real-time extreme temperature anomaly detector, wet-bulb heat index calculator, and urban thermal vulnerability maps.',
-    external_url: 'https://wenclims.org/tools/heatwave',
+    external_url: '/contact',
     thumbnail: 'https://images.unsplash.com/photo-1504386106331-3e4e71712b38?auto=format&fit=crop&w=800&q=80',
     sort_order: 4,
     is_active: true,
@@ -78,7 +80,7 @@ const fallbackTools: ToolItem[] = [
     title: 'Satellite Vegetation & Drought Index (NDVI)',
     sector: 'Climate',
     description: 'MODIS & Sentinel satellite telemetry calculating agricultural drought severity and soil moisture index across cropland basins.',
-    external_url: 'https://wenclims.org/tools/ndvi',
+    external_url: '/contact',
     thumbnail: 'https://images.unsplash.com/photo-1530587191325-3db32d826c18?auto=format&fit=crop&w=800&q=80',
     sort_order: 5,
     is_active: true,
@@ -88,7 +90,7 @@ const fallbackTools: ToolItem[] = [
     title: 'Doppler Radar Precipitation Telemetry',
     sector: 'Meteo',
     description: '24/7 cloud reflectivity, convective storm tracking, and cloud-to-ground lightning stroke density analytics.',
-    external_url: 'https://wenclims.org/tools/radar',
+    external_url: '/contact',
     thumbnail: 'https://images.unsplash.com/photo-1516912481808-3406841bd33c?auto=format&fit=crop&w=800&q=80',
     sort_order: 6,
     is_active: true,
@@ -106,7 +108,7 @@ const heroStats = [
   { value: '6+', label: 'Active Sector Tools' },
   { value: '24/7', label: 'Telemetry Data Feeds' },
   { value: '4', label: 'Core Science Domains' },
-  { value: 'API v1', label: 'Express Integration' },
+  { value: 'Live', label: 'Live Climate Data Feeds' },
 ];
 
 const Tools = () => {
@@ -447,15 +449,38 @@ const Tools = () => {
 
                     {/* Card Footer Button */}
                     <div className="px-6 pb-6 pt-2">
-                      <a
-                        href={tool.external_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-2 bg-teal-50 hover:bg-[#48b302] text-[#48b302] hover:text-white font-bold py-3 px-5 rounded-2xl transition-all duration-300 border border-teal-200 group-hover:border-[#48b302] text-sm shadow-sm"
-                      >
-                        <span>Launch Platform</span>
-                        <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                      </a>
+                      {(() => {
+                        const safeUrl = sanitizeHttpUrl(tool.external_url);
+                        if (!safeUrl) {
+                          return (
+                            <span className="w-full inline-flex items-center justify-center gap-2 bg-gray-100 text-gray-400 font-bold py-3 px-5 rounded-2xl border border-gray-200 text-sm cursor-not-allowed">
+                              <span>Platform Link Unavailable</span>
+                            </span>
+                          );
+                        }
+                        if (safeUrl.startsWith('/')) {
+                          return (
+                            <Link
+                              to={safeUrl}
+                              className="w-full inline-flex items-center justify-center gap-2 bg-teal-50 hover:bg-[#48b302] text-[#48b302] hover:text-white font-bold py-3 px-5 rounded-2xl transition-all duration-300 border border-teal-200 group-hover:border-[#48b302] text-sm shadow-sm"
+                            >
+                              <span>Request Platform Access</span>
+                              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                            </Link>
+                          );
+                        }
+                        return (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full inline-flex items-center justify-center gap-2 bg-teal-50 hover:bg-[#48b302] text-[#48b302] hover:text-white font-bold py-3 px-5 rounded-2xl transition-all duration-300 border border-teal-200 group-hover:border-[#48b302] text-sm shadow-sm"
+                          >
+                            <span>Launch Platform</span>
+                            <ExternalLink className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          </a>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

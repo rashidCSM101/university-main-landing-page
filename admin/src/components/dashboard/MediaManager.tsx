@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import {
   Plus,
@@ -11,12 +12,12 @@ import {
   Upload,
   CheckCheck,
   Clock,
-  CheckCircle2,
   Users,
   UserCheck,
   UserPlus,
   X,
   Star,
+  AlertTriangle,
 } from 'lucide-react';
 import { DeleteConfirmModal } from '../common/DeleteConfirmModal';
 import { MarkdownEditor } from '../common/MarkdownEditor';
@@ -28,11 +29,13 @@ export const MediaManager: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
   const isPowerUser = user?.role === 'super_admin' || user?.role === 'admin';
+  const [searchParams] = useSearchParams();
   const [items, setItems] = useState<any[]>([]);
   const [registeredMembers, setRegisteredMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedType, setSelectedType] = useState<string>('all');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [isEditing, setIsEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -50,25 +53,37 @@ export const MediaManager: React.FC = () => {
     external_url: '',
     embed_url: '',
     cover_image: '',
-    author_name: 'Dr. Rashid',
+    author_name: '',
     tags: 'Climate, South Asia',
     status: 'published',
   });
 
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) {
+      setSearch(q);
+    }
+  }, [searchParams]);
+
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
+      const queryParams =
+        selectedType === 'pending'
+          ? { status: 'pending' }
+          : selectedType !== 'all'
+            ? { type: selectedType }
+            : undefined;
       const [data, team] = await Promise.all([
-        api.getAdminMedia(selectedType !== 'all' ? { type: selectedType } : undefined),
+        api.getAdminMedia(queryParams),
         api.getAdminTeam().catch(() => []),
       ]);
-      setItems(data);
-      setRegisteredMembers(team);
-    } catch {
-      setItems([
-        { id: '1', type: 'blog', title: 'Heatwave Attribution in South Asia 2025', slug: 'heatwave-attribution-2025', status: 'published', author_name: 'Dr. Rashid Hussain', created_at: new Date().toISOString() },
-        { id: '2', type: 'talkshow', title: 'Climate Resilience & Flood Warning Talkshow', slug: 'talkshow-climate-resilience', embed_url: 'https://www.youtube.com/embed/dQw4w9WgXcQ', status: 'published', author_name: 'Dr. Rashid Hussain', created_at: new Date().toISOString() },
-      ]);
+      setItems(Array.isArray(data) ? data : []);
+      setRegisteredMembers(Array.isArray(team) ? team : []);
+    } catch (err: any) {
+      setItems([]);
+      setError(err?.message || 'Failed to load media items.');
     } finally {
       setLoading(false);
     }
@@ -84,7 +99,7 @@ export const MediaManager: React.FC = () => {
       ? formData.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
       : formData.tags;
 
-    const leadAuthor = selectedAuthors[0] || formData.author_name || user?.name || 'Dr. Rashid';
+    const leadAuthor = selectedAuthors[0] || formData.author_name || user?.name || 'Author';
     const coAuthors = selectedAuthors.slice(1);
 
     const payload = {
@@ -136,7 +151,7 @@ export const MediaManager: React.FC = () => {
   };
 
   const openCreate = () => {
-    const defaultAuthor = user?.name || (registeredMembers[0]?.name) || 'Dr. Rashid';
+    const defaultAuthor = user?.name || (registeredMembers[0]?.name) || 'Author';
     setSelectedAuthors([defaultAuthor]);
     setCustomAuthorInput('');
     setFormData({
@@ -163,7 +178,7 @@ export const MediaManager: React.FC = () => {
         ? item.co_authors.split(',').map((s: string) => s.trim()).filter(Boolean)
         : [];
     const all = [item.author_name, ...co].filter(Boolean);
-    setSelectedAuthors(all.length > 0 ? all : [user?.name || 'Dr. Rashid']);
+    setSelectedAuthors(all.length > 0 ? all : [user?.name || 'Author']);
     setCustomAuthorInput('');
     setFormData({
       ...item,
@@ -199,9 +214,11 @@ export const MediaManager: React.FC = () => {
     setSelectedAuthors([name, ...rest]);
   };
 
-  const filteredItems = items.filter(item => {
-    const matchesSearch = item.title.toLowerCase().includes(search.toLowerCase()) ||
-      item.slug.toLowerCase().includes(search.toLowerCase());
+  const filteredItems = items.filter((item) => {
+    const needle = search.toLowerCase();
+    const matchesSearch =
+      (item.title || '').toLowerCase().includes(needle) ||
+      (item.slug || '').toLowerCase().includes(needle);
     if (!matchesSearch) return false;
 
     if (selectedType === 'pending') {
@@ -212,6 +229,8 @@ export const MediaManager: React.FC = () => {
     }
     return true;
   });
+
+  const isCoverDataImage = Boolean(formData.cover_image && formData.cover_image.startsWith('data:image'));
 
   return (
     <div className="admin-content">
@@ -224,6 +243,32 @@ export const MediaManager: React.FC = () => {
           <Plus size={18} /> New Media Item
         </button>
       </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.25rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadData} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', overflowX: 'auto', paddingBottom: '0.25rem', alignItems: 'center' }}>
@@ -377,7 +422,7 @@ export const MediaManager: React.FC = () => {
                   <Upload size={15} /> Upload Image from Device
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     style={{ display: 'none' }}
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -409,15 +454,20 @@ export const MediaManager: React.FC = () => {
 
               <input
                 type="text"
-                value={
-                  formData.cover_image && formData.cover_image.startsWith('data:image')
-                    ? '[Device Image File Loaded Successfully]'
-                    : formData.cover_image || ''
-                }
-                onChange={(e) => setFormData({ ...formData, cover_image: e.target.value })}
+                value={isCoverDataImage ? '' : formData.cover_image || ''}
+                disabled={isCoverDataImage}
+                onChange={(e) => {
+                  if (!isCoverDataImage) {
+                    setFormData({ ...formData, cover_image: e.target.value });
+                  }
+                }}
                 className="input-field"
-                style={{ paddingLeft: '1rem', marginTop: '0.6rem', background: '#fff' }}
-                placeholder="https://images.unsplash.com/... or upload from device above"
+                style={{ paddingLeft: '1rem', marginTop: '0.6rem', background: isCoverDataImage ? '#F1F5F9' : '#fff' }}
+                placeholder={
+                  isCoverDataImage
+                    ? 'Device image uploaded (click Remove below to paste a web URL instead)'
+                    : 'https://images.unsplash.com/... or upload from device above'
+                }
               />
 
               {/* Image Live Preview */}
@@ -688,7 +738,7 @@ export const MediaManager: React.FC = () => {
                   <td style={{ padding: '0.875rem 1rem' }}>
                     <span className="badge badge-navy" style={{ textTransform: 'capitalize' }}>{item.type}</span>
                   </td>
-                  <td style={{ padding: '0.875rem 1rem', color: '#4D5D78' }}>{item.author_name || 'Dr. Rashid'}</td>
+                  <td style={{ padding: '0.875rem 1rem', color: '#4D5D78' }}>{item.author_name || 'Author'}</td>
                   <td style={{ padding: '0.875rem 1rem' }}>
                     {item.status === 'pending' ? (
                       <span className="badge badge-gold" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>

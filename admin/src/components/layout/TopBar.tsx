@@ -7,7 +7,6 @@ import {
   UserCheck,
   ShieldAlert,
   KeyRound,
-  Megaphone,
   UserPlus,
   FileText,
   CheckCheck,
@@ -43,35 +42,11 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    {
-      id: '1',
-      title: 'Hero Stats Updated',
-      desc: 'Publications & media counts updated from Site Settings',
-      time: 'Just now',
-      type: 'system',
-      read: false,
-      link: `${OBFUSCATED_ADMIN_PATH}/settings`,
-    },
-    {
-      id: '2',
-      title: 'Emergency Banner Active',
-      desc: 'Header alert broadcast is currently live on website',
-      time: '15m ago',
-      type: 'system',
-      read: false,
-      link: `${OBFUSCATED_ADMIN_PATH}/banner`,
-    },
-    {
-      id: '3',
-      title: 'Secure Session Authenticated',
-      desc: `Logged in as ${user?.role === 'super_admin' ? 'Super Admin' : 'Admin'} (${user?.name || 'Administrator'})`,
-      time: '1h ago',
-      type: 'security',
-      read: false,
-      link: `${OBFUSCATED_ADMIN_PATH}/audit`,
-    },
-  ]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const isSuperAdmin = user?.role === 'super_admin';
+  const isPowerUser = isSuperAdmin || user?.role === 'admin';
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -90,69 +65,86 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch real audit logs & pending member posts for Admins
+  // Fetch real pending member posts for Admins & audit logs strictly for Super Admin
   useEffect(() => {
-    const isPowerUser = user?.role === 'super_admin' || user?.role === 'admin';
-    if (isPowerUser) {
-      Promise.allSettled([
-        api.getAdminMedia({ status: 'pending' }),
-        api.getAdminPublications(),
-        api.getAuditLogs({ action: '' }),
-      ]).then(([mediaRes, pubsRes, logsRes]) => {
-        const list: NotificationItem[] = [];
-
-        // 1. Pending Media Submissions from members
-        if (mediaRes.status === 'fulfilled' && Array.isArray(mediaRes.value)) {
-          const pendingMedia = mediaRes.value.filter((m: any) => m.status === 'pending');
-          pendingMedia.forEach((pm: any) => {
-            list.push({
-              id: `pending-media-${pm.id}`,
-              title: `Pending Post Approval`,
-              desc: `"${pm.title}" submitted by ${pm.author_name || 'Member'}. Click to review.`,
-              time: 'Requires Review',
-              type: 'content',
-              read: false,
-              link: `${OBFUSCATED_ADMIN_PATH}/media`,
-            });
-          });
-        }
-
-        // 2. Pending Publications Submissions from members
-        if (pubsRes.status === 'fulfilled' && Array.isArray(pubsRes.value)) {
-          const pendingPubs = pubsRes.value.filter((p: any) => p.status === 'pending');
-          pendingPubs.forEach((pp: any) => {
-            list.push({
-              id: `pending-pub-${pp.id}`,
-              title: `Pending Paper Approval`,
-              desc: `"${pp.title}" submitted by ${pp.author_name || 'Author'}. Click to review.`,
-              time: 'Requires Review',
-              type: 'content',
-              read: false,
-              link: `${OBFUSCATED_ADMIN_PATH}/publications`,
-            });
-          });
-        }
-
-        // 3. System Audit Logs
-        if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value) && logsRes.value.length > 0) {
-          const mapped: NotificationItem[] = logsRes.value.slice(0, 5).map((log, idx) => ({
-            id: log.id?.toString() || `audit-${idx}`,
-            title: (log.action || 'System Event').replace(/_/g, ' '),
-            desc: `${log.user_name || 'Admin'} performed ${log.action} on ${log.target_type || 'system'}`,
-            time: log.created_at ? new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
-            type: log.action.includes('PASSWORD') || log.action.includes('ROLE') ? 'security' : log.action.includes('USER') ? 'user' : 'system',
-            read: true,
-            link: `${OBFUSCATED_ADMIN_PATH}/audit`,
-          }));
-          list.push(...mapped);
-        }
-
-        if (list.length > 0) {
-          setNotifications(list);
-        }
-      });
+    if (!isPowerUser) {
+      setNotifications([]);
+      return;
     }
-  }, [user]);
+
+    let cancelled = false;
+
+    const requests: [
+      Promise<any[]>,
+      Promise<any[]>,
+      Promise<any[]>
+    ] = [
+      api.getAdminMedia({ status: 'pending' }),
+      api.getAdminPublications(),
+      isSuperAdmin ? api.getAuditLogs() : Promise.resolve([]),
+    ];
+
+    Promise.allSettled(requests).then(([mediaRes, pubsRes, logsRes]) => {
+      if (cancelled) return;
+      const list: NotificationItem[] = [];
+
+      // 1. Pending Media Submissions from members
+      if (mediaRes.status === 'fulfilled' && Array.isArray(mediaRes.value)) {
+        const pendingMedia = mediaRes.value.filter((m: any) => m.status === 'pending');
+        pendingMedia.forEach((pm: any) => {
+          list.push({
+            id: `pending-media-${pm.id}`,
+            title: `Pending Post Approval`,
+            desc: `"${pm.title}" submitted by ${pm.author_name || 'Author'}. Click to review.`,
+            time: 'Requires Review',
+            type: 'content',
+            read: false,
+            link: `${OBFUSCATED_ADMIN_PATH}/media`,
+          });
+        });
+      }
+
+      // 2. Pending Publications Submissions from members
+      if (pubsRes.status === 'fulfilled' && Array.isArray(pubsRes.value)) {
+        const pendingPubs = pubsRes.value.filter((p: any) => p.status === 'pending');
+        pendingPubs.forEach((pp: any) => {
+          list.push({
+            id: `pending-pub-${pp.id}`,
+            title: `Pending Paper Approval`,
+            desc: `"${pp.title}" submitted by ${pp.author_name || 'Author'}. Click to review.`,
+            time: 'Requires Review',
+            type: 'content',
+            read: false,
+            link: `${OBFUSCATED_ADMIN_PATH}/publications`,
+          });
+        });
+      }
+
+      // 3. System Audit Logs (Super Admin Only)
+      if (isSuperAdmin && logsRes.status === 'fulfilled' && Array.isArray(logsRes.value) && logsRes.value.length > 0) {
+        const mapped: NotificationItem[] = logsRes.value.slice(0, 5).map((log, idx) => ({
+          id: log.id?.toString() || `audit-${idx}`,
+          title: (log.action || 'System Event').replace(/_/g, ' '),
+          desc: `${log.user_email || log.user_name || 'Admin User'} performed ${log.action} on ${log.entity || log.target_type || 'system'}`,
+          time: log.created_at ? new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent',
+          type: (log.action || '').includes('PASSWORD') || (log.action || '').includes('ROLE')
+            ? 'security'
+            : (log.action || '').includes('USER')
+              ? 'user'
+              : 'system',
+          read: true,
+          link: `${OBFUSCATED_ADMIN_PATH}/audit`,
+        }));
+        list.push(...mapped);
+      }
+
+      setNotifications(list);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPowerUser, isSuperAdmin]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -178,6 +170,13 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
     window.location.href = '/admin/login';
   };
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return;
+    navigate(`${OBFUSCATED_ADMIN_PATH}/media?search=${encodeURIComponent(trimmed)}`);
+  };
+
   return (
     <header className="topbar">
       {/* ── LEFT: PAGE TITLE & BREADCRUMB ── */}
@@ -191,15 +190,18 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
       <div className="topbar-right" style={{ display: 'flex', alignItems: 'center', gap: '0.875rem' }}>
         
         {/* Global Search Bar */}
-        <div className="topbar-search" style={{ position: 'relative' }}>
-          <Search size={15} className="topbar-search-icon" style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }} />
+        <form onSubmit={handleSearchSubmit} className="topbar-search" style={{ position: 'relative' }}>
+          <Search size={15} className="topbar-search-icon" style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8', pointerEvents: 'none' }} />
           <input
             type="text"
-            placeholder="Search papers, blogs..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search blogs & media..."
+            aria-label="Search blogs and media"
             className="topbar-search-input"
             style={{
               paddingLeft: '2.25rem',
-              paddingRight: '1rem',
+              paddingRight: searchQuery ? '2rem' : '1rem',
               height: '38px',
               borderRadius: '999px',
               border: '1.5px solid #E2E8F0',
@@ -211,7 +213,29 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
               transition: 'all 0.2s ease',
             }}
           />
-        </div>
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              style={{
+                position: 'absolute',
+                right: '0.6rem',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                color: '#94A3B8',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                padding: 0,
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </form>
 
         {/* ── NOTIFICATION BELL DROPDOWN ── */}
         <div style={{ position: 'relative' }} ref={dropdownRef}>
@@ -381,30 +405,32 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
                 )}
               </div>
 
-              {/* Dropdown Footer */}
-              <div
-                onClick={() => {
-                  navigate(`${OBFUSCATED_ADMIN_PATH}/audit`);
-                  setShowNotifications(false);
-                }}
-                style={{
-                  padding: '0.75rem',
-                  textAlign: 'center',
-                  background: '#F8FAFC',
-                  borderTop: '1px solid #f1f5f9',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  color: '#00A3A3',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.3rem',
-                }}
-              >
-                <span>View Full System Audit Trail</span>
-                <ChevronRight size={13} />
-              </div>
+              {/* Dropdown Footer (Super Admin Only) */}
+              {isSuperAdmin && (
+                <div
+                  onClick={() => {
+                    navigate(`${OBFUSCATED_ADMIN_PATH}/audit`);
+                    setShowNotifications(false);
+                  }}
+                  style={{
+                    padding: '0.75rem',
+                    textAlign: 'center',
+                    background: '#F8FAFC',
+                    borderTop: '1px solid #f1f5f9',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#00A3A3',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.3rem',
+                  }}
+                >
+                  <span>View Full System Audit Trail</span>
+                  <ChevronRight size={13} />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -436,18 +462,18 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
           >
             <div style={{ textAlign: 'right' }}>
               <div className="topbar-user-name" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <span>{user?.name || 'Dr. Rashid'}</span>
+                <span>{user?.name || 'Admin User'}</span>
                 <UserCheck size={13} color="#00C8C8" />
               </div>
               <div className="topbar-user-role" style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', justifyContent: 'flex-end' }}>
                 <ShieldCheck size={12} color="#009A9A" />
-                {user?.role === 'super_admin' ? 'Super Admin' : user?.role === 'admin' ? 'Executive Admin' : 'Member'}
+                {user?.role === 'super_admin' ? 'Super Admin' : user?.role === 'admin' ? 'Executive Admin' : user?.role === 'editor' ? 'Editor' : 'Member'}
               </div>
             </div>
 
             {/* Avatar Pill */}
             <div className="topbar-avatar" style={{ background: '#0B1E3D', color: '#fff', fontWeight: 800, fontSize: '0.85rem' }}>
-              {user?.name?.charAt(0) || 'R'}
+              {(user?.name?.charAt(0) || 'A').toUpperCase()}
             </div>
 
             <ChevronDown size={14} color="#64748B" style={{ transform: showUserMenu ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
@@ -496,12 +522,12 @@ export const TopBar: React.FC<TopBarProps> = ({ title = 'Dashboard Overview' }) 
                     flexShrink: 0,
                   }}
                 >
-                  {user?.name?.charAt(0) || 'R'}
+                  {(user?.name?.charAt(0) || 'A').toUpperCase()}
                 </div>
 
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0B1E3D', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {user?.name || 'Administrator'}
+                    {user?.name || 'Admin User'}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: '#64748B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {user?.email || 'admin@wenclims.org'}

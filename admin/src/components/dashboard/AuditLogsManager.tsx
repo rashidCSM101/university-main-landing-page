@@ -1,38 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { ShieldAlert, RefreshCw, Filter, Clock, User, HardDrive } from 'lucide-react';
+import { ShieldAlert, RefreshCw, Filter, Clock, User, AlertTriangle } from 'lucide-react';
 
 export const AuditLogsManager: React.FC = () => {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filterAction, setFilterAction] = useState<string>('all');
 
   const loadLogs = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.getAuditLogs();
-      setLogs(data);
-    } catch {
-      setLogs([
-        {
-          id: '1',
-          user_email: 'admin@wenclims.org',
-          action: 'LOGIN_SUCCESS',
-          entity: 'users',
-          ip_address: '127.0.0.1',
-          details: { role: 'super_admin' },
-          created_at: new Date().toISOString(),
-        },
-        {
-          id: '2',
-          user_email: 'admin@wenclims.org',
-          action: 'CREATE_USER',
-          entity: 'users',
-          ip_address: '127.0.0.1',
-          details: { email: 'mehran@wenclims.org', role: 'admin' },
-          created_at: new Date(Date.now() - 3600000).toISOString(),
-        },
-      ]);
+      setLogs(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setLogs([]);
+      setError(err?.message || 'Failed to load security audit logs.');
     } finally {
       setLoading(false);
     }
@@ -44,14 +28,14 @@ export const AuditLogsManager: React.FC = () => {
 
   const filteredLogs = logs.filter((log) => {
     if (filterAction === 'all') return true;
-    return log.action?.toLowerCase().includes(filterAction.toLowerCase());
+    return (log.action || '').toLowerCase().includes(filterAction.toLowerCase());
   });
 
-  const getBadgeStyle = (action: string) => {
+  const getBadgeStyle = (action: string = '') => {
     if (action.includes('CREATE') || action.includes('SUCCESS')) {
       return { background: 'rgba(16,185,129,0.12)', color: '#047857', border: '1px solid rgba(16,185,129,0.3)' };
     }
-    if (action.includes('DELETE') || action.includes('FAILED')) {
+    if (action.includes('DELETE') || action.includes('FAILED') || action.includes('DENIED')) {
       return { background: 'rgba(239,68,68,0.12)', color: '#b91c1c', border: '1px solid rgba(239,68,68,0.3)' };
     }
     return { background: 'rgba(59,130,246,0.12)', color: '#1d4ed8', border: '1px solid rgba(59,130,246,0.3)' };
@@ -68,10 +52,36 @@ export const AuditLogsManager: React.FC = () => {
           <p className="page-subtitle">Real-time record of all system logins, content edits, role changes, and IP addresses</p>
         </div>
 
-        <button onClick={loadLogs} className="btn-teal" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+        <button onClick={loadLogs} disabled={loading} className="btn-teal" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
           <RefreshCw size={16} /> Refresh Logs
         </button>
       </div>
+
+      {error && (
+        <div
+          style={{
+            background: '#FEF2F2',
+            border: '1.5px solid #FCA5A5',
+            borderRadius: '14px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            color: '#991B1B',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 600, fontSize: '0.875rem' }}>
+            <AlertTriangle size={18} color="#DC2626" />
+            <span>{error}</span>
+          </div>
+          <button onClick={loadLogs} className="btn-ghost" style={{ border: '1px solid #FCA5A5', color: '#991B1B', fontWeight: 700, padding: '0.35rem 0.85rem', fontSize: '0.8rem' }}>
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: '1.5rem', padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#0B1E3D', fontWeight: 700, fontSize: '0.875rem' }}>
@@ -114,7 +124,7 @@ export const AuditLogsManager: React.FC = () => {
                   <td style={{ padding: '0.875rem 1rem', color: '#6B7A95', whiteSpace: 'nowrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                       <Clock size={13} color="#9AA5BC" />
-                      <span>{new Date(log.created_at).toLocaleString()}</span>
+                      <span>{log.created_at ? new Date(log.created_at).toLocaleString() : '-'}</span>
                     </div>
                   </td>
                   <td style={{ padding: '0.875rem 1rem', fontWeight: 600, color: '#1E2A3B' }}>
@@ -132,7 +142,7 @@ export const AuditLogsManager: React.FC = () => {
                     {log.entity || 'general'}
                   </td>
                   <td style={{ padding: '0.875rem 1rem', fontFamily: 'monospace', color: '#48b302', fontWeight: 600 }}>
-                    {log.ip_address || '127.0.0.1'}
+                    {log.ip_address || '-'}
                   </td>
                   <td style={{ padding: '0.875rem 1rem', color: '#6B7A95', fontSize: '0.775rem' }}>
                     {log.details ? JSON.stringify(log.details) : '-'}

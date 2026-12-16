@@ -2,14 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { AlertCircle, AlertTriangle, Sparkles, Megaphone, CheckCircle2, ChevronRight, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { fetchFromAPI } from '../../services/api';
+import { sanitizeHttpUrl } from '../../utils/url';
 
 export const EmergencyBanner: React.FC = () => {
   const [banner, setBanner] = useState<any>(null);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     fetchFromAPI<any>('/system/banner')
       .then((data) => {
+        if (cancelled) return;
         if (data && data.is_active) {
           setBanner(data);
         } else {
@@ -17,8 +20,11 @@ export const EmergencyBanner: React.FC = () => {
         }
       })
       .catch(() => {
-        setBanner(null);
+        if (!cancelled) setBanner(null);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -62,6 +68,21 @@ export const EmergencyBanner: React.FC = () => {
 
   const currentTheme = themes[banner.theme_color || 'red'] || themes.red;
   const BannerIcon = currentTheme.Icon;
+  const safeUrl = sanitizeHttpUrl(banner.url);
+  const ctaLabel = banner.button_text || banner.label || 'Read Full Report';
+  const ctaStyle: React.CSSProperties = {
+    color: '#ffffff',
+    background: 'rgba(255, 255, 255, 0.22)',
+    padding: '0.15rem 0.65rem',
+    borderRadius: '999px',
+    fontSize: '0.75rem',
+    fontWeight: 700,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.25rem',
+    textDecoration: 'none',
+    transition: 'background 0.2s ease',
+  };
 
   return (
     <div
@@ -99,27 +120,25 @@ export const EmergencyBanner: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexShrink: 0 }}>
-          {banner.url && (
-            <Link
-              to={banner.url}
-              style={{
-                color: '#ffffff',
-                background: 'rgba(255, 255, 255, 0.22)',
-                padding: '0.15rem 0.65rem',
-                borderRadius: '999px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                textDecoration: 'none',
-                transition: 'background 0.2s ease',
-              }}
+          {safeUrl && (/^https?:\/\//i.test(safeUrl) ? (
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={ctaStyle}
             >
-              <span>{banner.button_text || 'Read Full Report'}</span>
+              <span>{ctaLabel}</span>
+              <ChevronRight size={12} />
+            </a>
+          ) : (
+            <Link
+              to={safeUrl}
+              style={ctaStyle}
+            >
+              <span>{ctaLabel}</span>
               <ChevronRight size={12} />
             </Link>
-          )}
+          ))}
 
           <button
             onClick={() => setDismissed(true)}

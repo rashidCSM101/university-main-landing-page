@@ -1,46 +1,69 @@
 import { Router, Response } from 'express';
 import { query } from '../db/index';
 import { authenticateToken, requireRole, logAudit, AuthenticatedRequest } from '../middleware/auth';
+import { bannerSchema, siteSettingsSchema } from '../utils/validation';
 
 const router = Router();
 
-/**
- * PUBLIC GET /api/v1/system/banner
- * Returns live emergency alert banner text & settings for main website header
- */
-router.get('/banner', async (req, res: Response) => {
-  try {
-    const result = await query("SELECT value FROM system_settings WHERE key = 'emergency_banner'");
-    if (result.rows.length === 0) {
-      const defaultPayload = {
-        is_active: false,
-        theme_color: 'red',
-        message: '🔴 Emergency Alert: Indus Basin Flash Flood & Precipitation Attribution Study 2026 Released',
-        url: '/publications',
-        button_text: 'Read Full Report',
-      };
-      return res.json(defaultPayload);
+// Protect all admin system endpoints with JWT authentication
+router.use(authenticateToken);
+
+const DEFAULT_BANNER = {
+  is_active: false,
+  theme_color: 'red',
+  message: 'Emergency Alert: Indus Basin Flash Flood & Precipitation Attribution Study 2026 Released',
+  url: '/publications',
+  button_text: 'Read Full Report',
+};
+
+function parseJsonValue(raw: unknown): any {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
     }
-    const stored = result.rows[0].value;
+  }
+  return raw;
+}
+
+/**
+ * GET /api/v1/admin/system/banner
+ * Admin view of emergency banner settings
+ */
+router.get('/banner', requireRole('admin'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    let stored: any = null;
+    const siteRes = await query("SELECT setting_value FROM site_settings WHERE setting_key = 'emergency_banner' LIMIT 1");
+    if (siteRes.rows.length > 0) {
+      stored = parseJsonValue(siteRes.rows[0].setting_value);
+    } else {
+      const sysRes = await query("SELECT value FROM system_settings WHERE key = 'emergency_banner' LIMIT 1");
+      if (sysRes.rows.length > 0) {
+        stored = parseJsonValue(sysRes.rows[0].value);
+      }
+    }
+
+    if (!stored || typeof stored !== 'object') {
+      return res.json(DEFAULT_BANNER);
+    }
+
     return res.json({
-      ...stored,
-      theme_color: stored?.theme_color || 'red',
-      button_text: stored?.button_text || 'Read Full Report',
-      is_active: Boolean(stored?.is_active),
+      is_active: Boolean(stored.is_active),
+      theme_color: typeof stored.theme_color === 'string' ? stored.theme_color : 'red',
+      message: typeof stored.message === 'string' ? stored.message : DEFAULT_BANNER.message,
+      url: typeof stored.url === 'string' ? stored.url : '/publications',
+      button_text:
+        typeof stored.button_text === 'string'
+          ? stored.button_text
+          : typeof stored.label === 'string'
+            ? stored.label
+            : 'Read Full Report',
     });
   } catch {
-    return res.json({
-      is_active: false,
-      theme_color: 'red',
-      message: '🔴 Emergency Alert: Indus Basin Flash Flood & Precipitation Attribution Study 2026 Released',
-      url: '/publications',
-      button_text: 'Read Full Report',
-    });
+    return res.status(500).json({ error: 'Failed to fetch banner settings.' });
   }
 });
-
-// Protect all admin endpoints with JWT authentication
-router.use(authenticateToken);
 
 /**
  * GET /api/v1/admin/system/audit
@@ -48,17 +71,22 @@ router.use(authenticateToken);
  */
 router.get('/audit', requireRole('super_admin'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { action, limit = '100', offset = '0' } = req.query;
-    let text = 'SELECT id, user_id, user_email, action, entity, entity_id, ip_address, details, created_at FROM audit_logs WHERE 1=1';
+    const { action, limit, offset } = req.query;
+    let text =
+      'SELECT id, user_id, user_email, action, entity, entity_id, ip_address, details, created_at FROM audit_logs WHERE 1=1';
     const params: any[] = [];
 
-    if (action && action !== 'all') {
-      params.push(action);
-      text += ` AND action ILIKE '%' || $${params.length} || '%'`;
+    if (typeof action === 'string' && action.trim() !== '' && action.trim() !== 'all') {
+      const escapedAction = action.trim().replace(/[\\%_]/g, '\\$&');
+      params.push(escapedAction);
+      text += ` AND action ILIKE '%' || $${params.length} || '%' ESCAPE '\\'`;
     }
 
-    const parsedLimit = Math.min(Math.max(parseInt(limit as string, 10) || 100, 1), 200);
-    const parsedOffset = Math.max(parseInt(offset as string, 10) || 0, 0);
+    const rawLimit = typeof limit === 'string' ? parseInt(limit, 10) : 100;
+    const rawOffset = typeof offset === 'string' ? parseInt(offset, 10) : 0;
+    const parsedLimit = Math.min(Math.max(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 100, 1), 200);
+    const parsedOffset = Math.max(Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0, 0);
+
     text += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(parsedLimit, parsedOffset);
 
@@ -79,10 +107,12 @@ router.get('/health', requireRole('super_admin'), async (req: AuthenticatedReque
     await query('SELECT 1');
     const latency = Date.now() - startTime;
 
-    const usersCount = await query('SELECT COUNT(*) FROM users');
-    const mediaCount = await query('SELECT COUNT(*) FROM media_items');
-    const pubCount = await query('SELECT COUNT(*) FROM publications');
-    const projCount = await query('SELECT COUNT(*) FROM projects');
+    const [usersCount, mediaCount, pubCount, projCount] = await Promise.all([
+      query('SELECT COUNT(*) FROM users'),
+      query('SELECT COUNT(*) FROM media_items'),
+      query('SELECT COUNT(*) FROM publications'),
+      query('SELECT COUNT(*) FROM projects'),
+    ]);
 
     return res.json({
       status: 'operational',
@@ -103,92 +133,144 @@ router.get('/health', requireRole('super_admin'), async (req: AuthenticatedReque
 
 /**
  * GET /api/v1/admin/system/backup
- * Download one-click JSON/SQL database snapshot export
+ * Streamed JSON database snapshot export (bounded batch memory + Cache-Control: no-store)
  */
 router.get('/backup', requireRole('super_admin'), async (req: AuthenticatedRequest, res: Response) => {
+  const BACKUP_TABLES: Array<{ name: string; selectSql: string }> = [
+    {
+      name: 'users',
+      selectSql:
+        'SELECT id, name, email, role, is_active, must_change_password, last_login, created_at, updated_at FROM users ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+    {
+      name: 'media_items',
+      selectSql: 'SELECT * FROM media_items ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+    {
+      name: 'publications',
+      selectSql: 'SELECT * FROM publications ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+    {
+      name: 'projects',
+      selectSql: 'SELECT * FROM projects ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+    {
+      name: 'team_members',
+      selectSql: 'SELECT * FROM team_members ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+    {
+      name: 'tools',
+      selectSql: 'SELECT * FROM tools ORDER BY id ASC LIMIT $1 OFFSET $2',
+    },
+  ];
+
+  const BATCH_SIZE = 200;
+
   try {
-    const users = await query('SELECT id, name, email, role, is_active, created_at FROM users');
-    const media = await query('SELECT * FROM media_items');
-    const publications = await query('SELECT * FROM publications');
-    const projects = await query('SELECT * FROM projects');
-    const team = await query('SELECT * FROM team_members');
-    const tools = await query('SELECT * FROM tools');
-
-    const snapshot = {
-      version: '1.0',
-      exported_at: new Date().toISOString(),
-      exported_by: req.user?.email,
-      tables: {
-        users: users.rows,
-        media_items: media.rows,
-        publications: publications.rows,
-        projects: projects.rows,
-        team_members: team.rows,
-        tools: tools.rows,
-      },
-    };
-
-    res.setHeader('Content-Type', 'application/json');
-    res.setHeader('Content-Disposition', `attachment; filename=wenclims_db_backup_${Date.now()}.json`);
-
+    // Verify DB is reachable and record audit event before starting stream
+    await query('SELECT 1');
     await logAudit(req.user, 'EXPORT_DB_BACKUP', 'system', 'all', req.ip || '127.0.0.1');
 
-    return res.send(JSON.stringify(snapshot, null, 2));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=wenclims_db_backup_${Date.now()}.json`);
+
+    res.write(
+      `{"version":"1.0","exported_at":${JSON.stringify(new Date().toISOString())},"exported_by":${JSON.stringify(
+        req.user?.email || null
+      )},"tables":{`
+    );
+
+    for (let tIdx = 0; tIdx < BACKUP_TABLES.length; tIdx++) {
+      const table = BACKUP_TABLES[tIdx];
+      if (tIdx > 0) res.write(',');
+      res.write(`${JSON.stringify(table.name)}:[`);
+
+      let offset = 0;
+      let isFirstRow = true;
+
+      while (true) {
+        const batch = await query(table.selectSql, [BATCH_SIZE, offset]);
+        if (batch.rows.length === 0) break;
+
+        for (const row of batch.rows) {
+          if (!isFirstRow) res.write(',');
+          res.write(JSON.stringify(row));
+          isFirstRow = false;
+        }
+
+        if (batch.rows.length < BATCH_SIZE) break;
+        offset += BATCH_SIZE;
+      }
+
+      res.write(']');
+    }
+
+    res.write('}}');
+    return res.end();
   } catch (error) {
-    return res.status(500).json({ error: 'Failed to generate database backup snapshot.' });
+    if (!res.headersSent) {
+      return res.status(500).json({ error: 'Failed to generate database backup snapshot.' });
+    }
+    return res.end();
   }
 });
 
 /**
  * PUT /api/v1/admin/system/banner
- * Update live Emergency Alert Banner text & settings
+ * Update live Emergency Alert Banner text & settings (validated via bannerSchema)
  */
 router.put('/banner', requireRole('admin'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { is_active, message, url, theme_color, button_text } = req.body;
+    const parseResult = bannerSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ error: 'Validation failed', details: parseResult.error.issues });
+    }
 
+    const data = parseResult.data;
     const payload = {
-      is_active: is_active ?? false,
-      theme_color: theme_color || 'red',
-      message: message || '🔴 Emergency Alert: Climate Report Released',
-      url: url || '/publications',
-      button_text: button_text || 'Read Full Report',
+      is_active: data.is_active,
+      theme_color: data.theme_color || 'red',
+      message: data.message,
+      url: data.url ?? '',
+      button_text: data.button_text || data.label || 'Read Full Report',
     };
 
-    // Safely update or insert
-    const existing = await query("SELECT key FROM system_settings WHERE key = 'emergency_banner'");
-    if (existing.rows.length > 0) {
-      await query(
-        "UPDATE system_settings SET value = $1, updated_at = NOW() WHERE key = 'emergency_banner'",
-        [JSON.stringify(payload)]
-      );
-    } else {
-      await query(
-        "INSERT INTO system_settings (key, value, updated_at) VALUES ('emergency_banner', $1, NOW())",
-        [JSON.stringify(payload)]
-      );
-    }
+    const serialized = JSON.stringify(payload);
+
+    // Keep site_settings and legacy system_settings synchronized
+    await query(
+      `INSERT INTO site_settings (setting_key, setting_value, updated_at)
+       VALUES ('emergency_banner', $1, NOW())
+       ON CONFLICT (setting_key) DO UPDATE SET setting_value = $1, updated_at = NOW()`,
+      [serialized]
+    );
+    await query(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ('emergency_banner', $1, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()`,
+      [serialized]
+    );
 
     await logAudit(req.user, 'UPDATE_EMERGENCY_BANNER', 'system', 'emergency_banner', req.ip || '127.0.0.1', payload);
 
     return res.json(payload);
-  } catch (error: any) {
-    console.error('Failed to update emergency banner settings:', error);
+  } catch (error) {
     return res.status(500).json({ error: 'Failed to update emergency banner settings.' });
   }
 });
 
 /**
  * GET /api/v1/admin/system/settings
- * Fetch stored Site Settings & Hero Stat Bar custom overrides
+ * Fetch stored Site Settings & Hero Stat Bar custom overrides (Admin & Super Admin only)
  */
-router.get('/settings', async (req: AuthenticatedRequest, res: Response) => {
+router.get('/settings', requireRole('admin'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const result = await query("SELECT setting_key, setting_value FROM site_settings");
+    const result = await query('SELECT setting_key, setting_value FROM site_settings');
     const settingsMap: Record<string, any> = {};
-    result.rows.forEach(r => {
-      settingsMap[r.setting_key] = typeof r.setting_value === 'string' ? JSON.parse(r.setting_value) : r.setting_value;
-    });
+    for (const r of result.rows) {
+      settingsMap[r.setting_key] = parseJsonValue(r.setting_value);
+    }
 
     return res.json(settingsMap);
   } catch (error) {
@@ -198,14 +280,18 @@ router.get('/settings', async (req: AuthenticatedRequest, res: Response) => {
 
 /**
  * PUT /api/v1/admin/system/settings
- * Update stored Site Settings & Hero Stat Bar custom overrides
- * SECURITY: Requires at minimum Executive Admin role — members must NOT be able to modify hero stats.
+ * Update stored Site Settings & Hero Stat Bar custom overrides (validated via siteSettingsSchema)
  */
 router.put('/settings', requireRole('admin'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { hero_stats, hero_stats_list, general_settings } = req.body;
+    const parseResult = siteSettingsSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      return res.status(400).json({ error: 'Validation failed', details: parseResult.error.issues });
+    }
 
-    if (hero_stats_list) {
+    const { hero_stats, hero_stats_list, general_settings } = parseResult.data;
+
+    if (hero_stats_list !== undefined) {
       await query(
         `INSERT INTO site_settings (setting_key, setting_value, updated_at)
          VALUES ('hero_stats_list', $1, NOW())
@@ -214,7 +300,7 @@ router.put('/settings', requireRole('admin'), async (req: AuthenticatedRequest, 
       );
     }
 
-    if (hero_stats) {
+    if (hero_stats !== undefined) {
       await query(
         `INSERT INTO site_settings (setting_key, setting_value, updated_at)
          VALUES ('hero_stats', $1, NOW())
@@ -223,7 +309,7 @@ router.put('/settings', requireRole('admin'), async (req: AuthenticatedRequest, 
       );
     }
 
-    if (general_settings) {
+    if (general_settings !== undefined) {
       await query(
         `INSERT INTO site_settings (setting_key, setting_value, updated_at)
          VALUES ('general_settings', $1, NOW())
@@ -234,10 +320,9 @@ router.put('/settings', requireRole('admin'), async (req: AuthenticatedRequest, 
 
     await logAudit(req.user, 'UPDATE_SITE_SETTINGS', 'system', 'site_settings', req.ip || '127.0.0.1');
     return res.json({ message: 'Site settings saved successfully.' });
-  } catch (error: any) {
+  } catch (error) {
     return res.status(500).json({ error: 'Failed to save site settings.' });
   }
 });
 
 export default router;
-

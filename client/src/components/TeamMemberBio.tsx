@@ -12,6 +12,7 @@ import {
   Github,
 } from 'lucide-react';
 import { formatExternalUrl } from '../utils/url';
+import NotFound from './shared/NotFound';
 
 export interface ScientistBioData {
   id: string;
@@ -39,84 +40,68 @@ export const TeamMemberBio = () => {
   const { slug } = useParams<{ slug: string }>();
   const [member, setMember] = useState<ScientistBioData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     window.scrollTo(0, 0);
     setLoading(true);
+    setNotFound(false);
 
-    if (slug) {
-      fetchTeamMemberBySlug(slug)
-        .then((data) => {
-          if (data && data.name) {
-            const sl = data.social_links || {};
-            setMember({
-              id: data.id?.toString() || slug,
-              slug: data.slug || slug,
-              name: data.name,
-              designation: data.role || data.designation || 'Climate Research Specialist',
-              qualification: sl.qualification || data.qualification || 'M.Sc. / Ph.D. Physics & Climate Informatics',
-              specialization: sl.specialization || data.specialization || 'Extreme Event Attribution, Convective Modeling & Risk Analysis',
-              experience: sl.experience || data.experience || 'Research Fellow',
-              email: sl.email || data.email || `${data.slug || 'research'}@wenclims.org`,
-              phone: sl.phone || data.phone || '+92 51 9260100',
-              department: data.team || data.department || 'Atmospheric & Climate Science',
-              bio: data.bio || sl.bio || 'Scientific researcher at Weather and Climate Services (WenClims), contributing to regional climate dynamics, meteorological forecasting models, and attribution analytics across South Asia.',
-              image: data.photo || data.image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-              linkedin: sl.linkedin || data.linkedin || '',
-              twitter: sl.twitter || sl.x || sl.x_twitter || data.twitter || data.x || data.x_twitter || '',
-              github: sl.github || data.github || '',
-              orcid: sl.orcid || data.orcid || '',
-              googleScholar: sl.google_scholar || sl.googleScholar || data.google_scholar || data.googleScholar || '',
-              publications: Array.isArray(sl.publications) ? sl.publications : [],
-              projectsLed: Array.isArray(sl.projectsLed) ? sl.projectsLed : [
-                'Regional Weather & Climate Attribution Protocol',
-                'Indus Basin Hydro-Meteorological Impact Assessment',
-              ],
-            });
-          } else {
-            // Fallback profile
-            setMember({
-              id: '1',
-              slug: slug || 'faculty-member',
-              name: 'Dr. Rashid',
-              designation: 'Lead Climate Scientist & Executive Director',
-              qualification: 'Ph.D. Atmospheric Physics & Attribution Science',
-              specialization: 'Extreme Event Attribution, Convective Monsoon Modeling & IPCC Assessment',
-              experience: '18+ Years Research & Advisory',
-              email: 'rashid@wenclims.org',
-              phone: '+92 51 9260100',
-              department: 'Leadership & Atmospheric Science',
-              bio: 'Founding Scientist and Executive Director at WenClims. With extensive expertise in regional atmospheric modeling, monsoon dynamics, and climate risk assessments, leading international research initiatives across the Indus Basin.',
-              image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-              linkedin: 'https://linkedin.com',
-              twitter: 'https://x.com',
-              publications: [],
-              projectsLed: ['Upper Indus Extreme Weather Telemetry', 'South Asia Climate Risk Management'],
-            });
-          }
-        })
-        .catch(() => {
-          setMember({
-            id: '1',
-            slug: slug || 'faculty-member',
-            name: 'Scientific Faculty Member',
-            designation: 'Research Specialist',
-            qualification: 'Atmospheric Physics & Climate Sciences',
-            specialization: 'Attribution Science & Hydrological Risk',
-            experience: 'Research Fellow',
-            email: 'info@wenclims.org',
-            phone: '+92 51 9260100',
-            department: 'Scientific Research',
-            bio: 'Contributing to extreme weather attribution, convection-permitting WRF regional modeling, and water security at WenClims.',
-            image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-            linkedin: 'https://linkedin.com',
-            twitter: 'https://x.com',
-            publications: [],
-            projectsLed: [],
-          });
-        })
-        .finally(() => setLoading(false));
+    if (!slug) {
+      setMember(null);
+      setNotFound(true);
+      setLoading(false);
+      return;
     }
+
+    fetchTeamMemberBySlug(slug)
+      .then((data) => {
+        if (cancelled) return;
+        if (data && data.name) {
+          const sl = data.social_links || {};
+          setMember({
+            id: data.id?.toString() || slug,
+            slug: data.slug || slug,
+            name: data.name,
+            designation: data.role || data.designation || 'Climate Research Specialist',
+            qualification: sl.qualification || data.qualification || 'M.Sc. / Ph.D. Physics & Climate Informatics',
+            specialization: sl.specialization || data.specialization || 'Extreme Event Attribution, Convective Modeling & Risk Analysis',
+            experience: sl.experience || data.experience || 'Research Fellow',
+            email: sl.email || data.email || 'wenclims@gmail.com',
+            phone: sl.phone || data.phone || '+92-333-5672483',
+            department: data.team || data.department || 'Atmospheric & Climate Science',
+            bio: data.bio || sl.bio || 'Scientific researcher at Weather and Climate Services (WenClims), contributing to regional climate dynamics, meteorological forecasting models, and attribution analytics across South Asia.',
+            image: data.photo || data.image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+            linkedin: sl.linkedin || data.linkedin || '',
+            twitter: sl.twitter || sl.x || sl.x_twitter || data.twitter || data.x || data.x_twitter || '',
+            github: sl.github || data.github || '',
+            orcid: sl.orcid || data.orcid || '',
+            googleScholar: sl.google_scholar || sl.googleScholar || data.google_scholar || data.googleScholar || '',
+            publications: Array.isArray(sl.publications) ? sl.publications : [],
+            projectsLed: Array.isArray(sl.projectsLed) ? sl.projectsLed : [
+              'Regional Weather & Climate Attribution Protocol',
+              'Indus Basin Hydro-Meteorological Impact Assessment',
+            ],
+          });
+          setNotFound(false);
+        } else {
+          setMember(null);
+          setNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMember(null);
+        setNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   if (loading) {
@@ -124,19 +109,51 @@ export const TeamMemberBio = () => {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center pt-24">
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-teal-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-gray-600 font-medium text-sm">Loading faculty profile...</span>
+          <span className="text-gray-600 font-medium text-sm">Loading team member profile...</span>
         </div>
       </div>
     );
   }
 
-  if (!member) return null;
+  if (notFound || !member) {
+    return <NotFound />;
+  }
+
+  const canonicalUrl = `https://wenclims.org/team/${slug}`;
+  const personJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: member.name,
+    jobTitle: member.designation,
+    description: member.bio,
+    image: member.image,
+    url: canonicalUrl,
+    ...(member.email ? { email: `mailto:${member.email}` } : {}),
+    ...(member.phone ? { telephone: member.phone } : {}),
+    worksFor: {
+      '@type': 'Organization',
+      name: 'WenClims — Weather and Climate Services',
+      url: 'https://wenclims.org',
+    },
+    sameAs: [
+      member.linkedin,
+      member.twitter,
+      member.googleScholar,
+      member.github,
+      member.orcid,
+    ]
+      .filter((link): link is string => Boolean(link))
+      .map((link) => formatExternalUrl(link))
+      .filter((link) => link !== '#'),
+  };
 
   return (
     <>
       <Helmet>
-        <title>{`${member.name} — ${member.designation} | WenClims Faculty Profile`}</title>
+        <title>{`${member.name} — ${member.designation} | WenClims Team Member Profile`}</title>
         <meta name="description" content={member.bio} />
+        <link rel="canonical" href={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(personJsonLd)}</script>
       </Helmet>
 
       <main className="min-h-screen bg-slate-50 font-sans text-gray-900 pt-28 md:pt-36 pb-24 selection:bg-teal-700 selection:text-white">
@@ -149,14 +166,14 @@ export const TeamMemberBio = () => {
               className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-600 hover:text-gray-950 transition-colors"
             >
               <ArrowLeft className="w-4 h-4 text-teal-700" />
-              <span>Back to Faculty Directory</span>
+              <span>Back to Team Directory</span>
             </Link>
           </div>
 
           {/* ── Editorial Profile Header (Seamless Layout) ── */}
           <header className="flex flex-col md:flex-row items-center md:items-start gap-8 md:gap-12 pb-12 border-b border-gray-200">
             
-            {/* Faculty Portrait */}
+            {/* Team Member Portrait */}
             <div className="w-44 h-44 md:w-56 md:h-56 rounded-3xl overflow-hidden shadow-xl bg-gray-200 flex-shrink-0">
               <img
                 src={member.image}

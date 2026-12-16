@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Quote, Copy, Check, X, Download } from 'lucide-react';
+import { sanitizeHttpUrl } from '../../utils/url';
 
 interface CitationModalProps {
   isOpen: boolean;
@@ -23,7 +24,7 @@ export const CitationModal: React.FC<CitationModalProps> = ({ isOpen, onClose, p
   const authors = [publication.author_name || 'Dr. Rashid', ...(publication.co_authors || [])].join(', ');
   const year = publication.published_date ? publication.published_date.substring(0, 4) : '2025';
   const journal = publication.outlet_name || 'WenClims Extreme Events Attribution Journal';
-  const url = publication.external_url || 'https://wenclims.org/publications';
+  const url = sanitizeHttpUrl(publication.external_url) || 'https://wenclims.org/publications';
 
   const apaCitation = `${authors} (${year}). ${publication.title}. ${journal}. Available at: ${url}`;
 
@@ -50,21 +51,27 @@ ER  -`;
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(getActiveText());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    navigator.clipboard
+      .writeText(getActiveText())
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      })
+      .catch(() => {});
   };
 
   const handleDownload = () => {
     const text = getActiveText();
     const ext = activeTab === 'BibTeX' ? 'bib' : activeTab === 'RIS' ? 'ris' : 'txt';
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = objectUrl;
     a.download = `citation_${year}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
+    URL.revokeObjectURL(objectUrl);
   };
 
   return (

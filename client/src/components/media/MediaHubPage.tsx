@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { fetchMediaItems } from '../../services/api';
+import { sanitizeEmbedUrl, sanitizeHttpUrl } from '../../utils/url';
 import {
   Sparkles,
   Calendar,
@@ -73,7 +74,6 @@ const fallbackItems: MediaItem[] = [
     excerpt: 'Dr. Rashid joins climate policy experts on national television to discuss flood forecasting integration.',
     body: 'Discussion on integrating early warning radar outputs directly into district emergency response plans across riverine communities in Pakistan.',
     author_name: 'Dr. Rashid',
-    embed_url: 'https://www.youtube.com/embed/dQw4w9WgXcQ',
     cover_image: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
     tags: ['Talkshow', 'Policy'],
     status: 'published',
@@ -103,12 +103,28 @@ const mediaTypes = [
   { key: 'print', label: 'Print Media Excerpts', icon: Newspaper },
 ];
 
-export const MediaHubPage = () => {
+export interface MediaHubPageProps {
+  initialType?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalPath?: string;
+}
+
+export const MediaHubPage = ({
+  initialType,
+  seoTitle,
+  seoDescription,
+  canonicalPath = '/media',
+}: MediaHubPageProps) => {
   const pageRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
-  const [selectedType, setSelectedType] = useState('all');
+  const [selectedType, setSelectedType] = useState(initialType || 'all');
   const [mediaList, setMediaList] = useState<MediaItem[]>(fallbackItems);
   const [activeItem, setActiveItem] = useState<MediaItem | null>(null);
+
+  useEffect(() => {
+    setSelectedType(initialType || 'all');
+  }, [initialType]);
 
   useEffect(() => {
     fetchMediaItems()
@@ -149,15 +165,22 @@ export const MediaHubPage = () => {
     return matchesType && matchesSearch;
   });
 
+  const normalizedCanonicalPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+  const canonicalUrl = `https://wenclims.org${normalizedCanonicalPath}`;
+  const pageTitle = seoTitle || 'Media, Podcasts & Documentaries | WenClims';
+  const pageDescription =
+    seoDescription ||
+    'Explore WenClims media hub — climate documentaries, podcasts, talkshows, and blog articles covering South Asian climate science.';
+
   return (
     <div ref={pageRef} className="min-h-screen bg-gray-950 text-gray-100">
       <Helmet>
-        <title>Media, Podcasts &amp; Documentaries | WenClims</title>
-        <meta
-          name="description"
-          content="Explore WenClims media hub — climate documentaries, podcasts, talkshows, and blog articles covering South Asian climate science."
-        />
-        <link rel="canonical" href="https://wenclims.org/media" />
+        <title>{pageTitle}</title>
+        <meta name="description" content={pageDescription} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={pageDescription} />
+        <meta property="og:url" content={canonicalUrl} />
       </Helmet>
 
       {/* ═══ HOME-STYLE HERO SECTION (Full Background Image Track + Overlay) ═══ */}
@@ -376,7 +399,7 @@ export const MediaHubPage = () => {
                         <span className="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-gray-900/80 text-[#00C8C8] border border-[#00C8C8]/30 backdrop-blur-md">
                           {m.type}
                         </span>
-                        {m.embed_url && (
+                        {sanitizeEmbedUrl(m.embed_url) && (
                           <span className="w-8 h-8 rounded-full bg-[#00C8C8] text-[#0B1E3D] flex items-center justify-center shadow-lg">
                             <Play className="w-4 h-4 fill-current ml-0.5" />
                           </span>
@@ -420,7 +443,7 @@ export const MediaHubPage = () => {
 
                   {/* Card Footer Actions */}
                   <div className="p-6 pt-0 border-t border-gray-100 mt-4 flex items-center justify-between">
-                    {m.embed_url ? (
+                    {sanitizeEmbedUrl(m.embed_url) ? (
                       <button
                         onClick={() => setActiveItem(m)}
                         className="inline-flex items-center gap-2 text-xs font-bold text-[#48b302] hover:text-[#006666] transition-colors"
@@ -466,36 +489,62 @@ export const MediaHubPage = () => {
             </div>
 
             <div className="aspect-video w-full bg-black">
-              {activeItem.embed_url ? (
-                <iframe
-                  src={activeItem.embed_url}
-                  title={activeItem.title}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <img
-                  src={activeItem.cover_image}
-                  alt={activeItem.title}
-                  className="w-full h-full object-cover"
-                />
-              )}
+              {(() => {
+                const safeEmbed = sanitizeEmbedUrl(activeItem.embed_url);
+                if (safeEmbed) {
+                  return (
+                    <iframe
+                      src={safeEmbed}
+                      title={activeItem.title}
+                      className="w-full h-full border-0"
+                      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  );
+                }
+                if (activeItem.cover_image) {
+                  return (
+                    <img
+                      src={activeItem.cover_image}
+                      alt={activeItem.title}
+                      className="w-full h-full object-cover"
+                    />
+                  );
+                }
+                return null;
+              })()}
             </div>
 
             <div className="p-6 space-y-3">
               <p className="text-xs text-gray-300 leading-relaxed">{activeItem.body || activeItem.excerpt}</p>
-              {activeItem.external_url && (
-                <a
-                  href={activeItem.external_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal text-gray-950 text-xs font-bold hover:bg-teal-400 transition-all"
-                >
-                  <span>Visit External Media Source</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+              {(() => {
+                const safeExternal = sanitizeHttpUrl(activeItem.external_url);
+                if (!safeExternal) return null;
+                if (safeExternal.startsWith('/')) {
+                  return (
+                    <Link
+                      to={safeExternal}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal text-gray-950 text-xs font-bold hover:bg-teal-400 transition-all"
+                    >
+                      <span>Visit Media Source</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  );
+                }
+                return (
+                  <a
+                    href={safeExternal}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal text-gray-950 text-xs font-bold hover:bg-teal-400 transition-all"
+                  >
+                    <span>Visit External Media Source</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                );
+              })()}
             </div>
           </div>
         </div>

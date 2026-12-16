@@ -5,6 +5,8 @@ User-agent: *
 Allow: /
 Disallow: /login
 Disallow: /signup
+Disallow: /admin
+Disallow: /admin/login
 
 # Sitemap
 Sitemap: https://wenclims.org/sitemap.xml

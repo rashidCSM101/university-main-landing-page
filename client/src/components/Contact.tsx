@@ -19,21 +19,26 @@ import {
   Building2,
   Compass,
   Layers,
+  AlertCircle,
 } from 'lucide-react';
+import { submitContactInquiry } from '../services/api';
 
 import heroBgFallback from '../../assets/images/1.webp?url';
+import contactHeroImg from '../../assets/images/vision-hero.avif?url';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const Contact = () => {
   const pageRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [bgImage, setBgImage] = useState<string>('/assets/images/contact-hero.png');
+  const [bgImage, setBgImage] = useState<string>(contactHeroImg);
 
-  const [formStatus, setFormStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [formStatus, setFormStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [errorMessage, setErrorMessage] = useState<string>('');
   const [contactForm, setContactForm] = useState({
     name: '',
     email: '',
+    organization: '',
     phone: '',
     subject: '',
     message: '',
@@ -84,33 +89,49 @@ const Contact = () => {
     return () => ctx.revert();
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormStatus('sending');
-    setTimeout(() => {
+    setErrorMessage('');
+    try {
+      await submitContactInquiry({
+        name: contactForm.name.trim(),
+        email: contactForm.email.trim(),
+        subject: contactForm.subject || 'General Inquiry',
+        organization: contactForm.organization.trim() || undefined,
+        phone: contactForm.phone.trim() || undefined,
+        message: contactForm.message.trim(),
+      });
       setFormStatus('sent');
-      setContactForm({ name: '', email: '', phone: '', subject: '', message: '' });
-      setTimeout(() => setFormStatus('idle'), 4000);
-    }, 1200);
+      setContactForm({ name: '', email: '', organization: '', phone: '', subject: '', message: '' });
+    } catch (err: any) {
+      setFormStatus('error');
+      setErrorMessage(
+        err?.message || 'Unable to submit your inquiry right now. Please try again or email wenclims@gmail.com.'
+      );
+    }
   };
+
+  const officialMapsUrl =
+    'https://www.google.com/maps/place/Weather+and+Climate+Services+(WCS),+Pakistan/@33.7237107,73.1663995,19.5z/data=!4m6!3m5!1s0x38dfc1282f3343af:0x4f93dd2b90ec43cb!8m2!3d33.7233344!4d73.1660049!16s%2Fg%2F11pzs7bmrr?entry=ttu&g_ep=EgoyMDI1MDMxMC4wIKXMDSoASAFQAw%3D%3D';
 
   const primaryContactPillars = [
     {
       icon: MapPin,
       badge: 'Location & Headquarters',
       title: 'Our Secretariat',
-      details: 'P5F9+49, Lake View Lanes Barakahu, Islamabad, Pakistan',
+      details: '88, Lane 2, Lake View Lane, Korang Road, Bani Gala, Islamabad, Pakistan',
       subtext: 'Federal Capital Territory, Pakistan',
       actionText: 'View on Google Maps',
-      actionUrl: 'https://maps.app.goo.gl/mJEwYAnkhUzEmmkF7',
+      actionUrl: officialMapsUrl,
       isExternal: true,
     },
     {
       icon: PhoneCall,
       badge: 'Telephone & Desk',
       title: 'Direct Phone',
-      details: '0333 5672483',
-      subtext: '+92 333 5672483 • Official Inquiries',
+      details: '+92-333-5672483',
+      subtext: 'Official Inquiries • Mon–Fri',
       actionText: 'Call Now',
       actionUrl: 'tel:+923335672483',
       isExternal: false,
@@ -120,7 +141,7 @@ const Contact = () => {
       badge: 'Email Directorate',
       title: 'Official Mailbox',
       details: 'wenclims@gmail.com',
-      subtext: 'admin@wenclims.org • Mon–Fri Response',
+      subtext: 'Official Inquiries • Mon–Fri Response',
       actionText: 'Compose Email',
       actionUrl: 'mailto:wenclims@gmail.com',
       isExternal: false,
@@ -303,8 +324,26 @@ const Contact = () => {
                   </div>
                 </div>
 
-                {/* Row 2: Phone & Category */}
+                {/* Row 2: Organization & Phone */}
                 <div className="grid sm:grid-cols-2 gap-5">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-2">
+                      Institution / Organization (Optional)
+                    </label>
+                    <div className="relative">
+                      <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        type="text"
+                        name="organization"
+                        maxLength={200}
+                        placeholder="e.g. Quaid-i-Azam University / NDMA"
+                        value={contactForm.organization}
+                        onChange={handleContactChange}
+                        className="w-full pl-10 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-2">
                       Phone Number (Optional)
@@ -314,37 +353,39 @@ const Contact = () => {
                       <input
                         type="tel"
                         name="phone"
-                        placeholder="0333 5672483"
+                        maxLength={50}
+                        placeholder="+92-333-5672483"
                         value={contactForm.phone}
                         onChange={handleContactChange}
                         className="w-full pl-10 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all"
                       />
                     </div>
                   </div>
+                </div>
 
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-2">
-                      Inquiry Category *
-                    </label>
-                    <div className="relative">
-                      <Layers className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                      <select
-                        name="subject"
-                        required
-                        value={contactForm.subject}
-                        onChange={handleContactChange}
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all appearance-none cursor-pointer"
-                      >
-                        <option value="">Select subject category...</option>
-                        <option value="attribution">Extreme Event Attribution Research</option>
-                        <option value="risk-assessment">Climate Risk &amp; Adaptation Assessment</option>
-                        <option value="policy-advisory">Government Climate Policy Advisory</option>
-                        <option value="thermal-telemetry">Wet-Bulb Temperature &amp; Heat Stress</option>
-                        <option value="data-request">Scientific Data &amp; Reanalysis Access</option>
-                        <option value="media-press">Media, Press &amp; Publication Inquiries</option>
-                        <option value="general">General Secretariat Query</option>
-                      </select>
-                    </div>
+                {/* Row 3: Inquiry Category */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-2">
+                    Inquiry Category *
+                  </label>
+                  <div className="relative">
+                    <Layers className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <select
+                      name="subject"
+                      required
+                      value={contactForm.subject}
+                      onChange={handleContactChange}
+                      className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all appearance-none cursor-pointer"
+                    >
+                      <option value="">Select subject category...</option>
+                      <option value="Extreme Event Attribution Research">Extreme Event Attribution Research</option>
+                      <option value="Climate Risk & Adaptation Assessment">Climate Risk &amp; Adaptation Assessment</option>
+                      <option value="Government Climate Policy Advisory">Government Climate Policy Advisory</option>
+                      <option value="Wet-Bulb Temperature & Heat Stress">Wet-Bulb Temperature &amp; Heat Stress</option>
+                      <option value="Scientific Data & Reanalysis Access">Scientific Data &amp; Reanalysis Access</option>
+                      <option value="Media, Press & Publication Inquiries">Media, Press &amp; Publication Inquiries</option>
+                      <option value="General Secretariat Query">General Secretariat Query</option>
+                    </select>
                   </div>
                 </div>
 
@@ -359,6 +400,8 @@ const Contact = () => {
                       rows={5}
                       name="message"
                       required
+                      minLength={5}
+                      maxLength={5000}
                       placeholder="Outline your research topic, target geographical coordinates, model requirements, or institutional consultation scope..."
                       value={contactForm.message}
                       onChange={handleContactChange}
@@ -367,6 +410,26 @@ const Contact = () => {
                   </div>
                 </div>
 
+                {formStatus === 'error' && errorMessage && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                {formStatus === 'sent' && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2.5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                    <span>Your inquiry has been received by the WenClims Secretariat. We will respond within 24–48 business hours.</span>
+                  </div>
+                )}
+
                 {/* Submit Action */}
                 <div className="pt-2">
                   <button
@@ -374,7 +437,7 @@ const Contact = () => {
                     disabled={formStatus === 'sending'}
                     className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-teal-800 hover:bg-teal-900 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow-md disabled:opacity-75 cursor-pointer"
                   >
-                    {formStatus === 'idle' && (
+                    {(formStatus === 'idle' || formStatus === 'error') && (
                       <>
                         <span>Submit Inquiry</span>
                         <Send className="w-4 h-4" />
@@ -417,11 +480,11 @@ const Contact = () => {
                       <h3 className="font-heading font-extrabold text-xs uppercase tracking-wider text-white">
                         Islamabad Secretariat
                       </h3>
-                      <span className="text-[11px] text-slate-400">Lake View Lanes, Barakahu</span>
+                      <span className="text-[11px] text-slate-400">Lake View Lane, Bani Gala</span>
                     </div>
                   </div>
                   <a
-                    href="https://maps.app.goo.gl/mJEwYAnkhUzEmmkF7"
+                    href={officialMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[11px] font-bold text-teal-300 hover:text-white flex items-center gap-1 transition-colors"
@@ -434,7 +497,7 @@ const Contact = () => {
                 {/* Google Map Embed Frame */}
                 <div className="h-[250px] bg-slate-100 relative">
                   <iframe
-                    src="https://maps.google.com/maps?q=P5F9%2B49%2C%20Lake%20View%20Lanes%20Barakahu%2C%20Islamabad%2C%20Pakistan&t=&z=14&ie=UTF8&iwloc=&output=embed"
+                    src="https://maps.google.com/maps?q=33.7233344,73.1660049&t=&z=16&ie=UTF8&iwloc=&output=embed"
                     width="100%"
                     height="100%"
                     style={{ border: 0 }}
@@ -450,12 +513,20 @@ const Contact = () => {
                   <div className="flex items-start gap-2.5 text-xs text-gray-700">
                     <MapPin className="w-4 h-4 text-teal-800 mt-0.5 flex-shrink-0" />
                     <p className="font-medium leading-relaxed">
-                      <strong>Address:</strong> P5F9+49, Lake View Lanes Barakahu, Islamabad, Pakistan
+                      <strong>Address:</strong>{' '}
+                      <a
+                        href={officialMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-teal-800 underline underline-offset-2 transition-colors"
+                      >
+                        88, Lane 2, Lake View Lane, Korang Road, Bani Gala, Islamabad, Pakistan
+                      </a>
                     </p>
                   </div>
                   <div className="pt-2">
                     <a
-                      href="https://maps.app.goo.gl/mJEwYAnkhUzEmmkF7"
+                      href={officialMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 hover:text-teal-950 underline underline-offset-2 transition-colors"

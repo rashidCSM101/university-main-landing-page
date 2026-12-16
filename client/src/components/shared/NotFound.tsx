@@ -1,9 +1,15 @@
 import { Link } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
 import { ArrowLeft, Globe2 } from 'lucide-react';
 
 export const NotFound = () => {
   return (
-    <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6 text-white">
+    <>
+      <Helmet>
+        <title>404 Page Not Found | WenClims</title>
+        <meta name="robots" content="noindex, follow" />
+      </Helmet>
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6 text-white">
       <div className="text-center space-y-6 max-w-md">
         <div className="w-20 h-20 bg-[#00C8C8]/10 rounded-3xl flex items-center justify-center mx-auto border border-[#00C8C8]/30">
           <Globe2 className="w-10 h-10 text-[#00C8C8]" />
@@ -24,6 +30,7 @@ export const NotFound = () => {
         </Link>
       </div>
     </div>
+    </>
   );
 };
 

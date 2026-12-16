@@ -10,11 +10,12 @@ import {
   Search,
   Award,
   BookOpen,
-  GraduationCap,
+  FlaskConical,
 } from 'lucide-react';
 import { formatExternalUrl } from '../../utils/url';
 
 import heroBgFallback from '../../../assets/images/1.webp?url';
+import teamHeroImg from '../../../assets/images/team-hero.jpg?url';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -37,12 +38,12 @@ const fallbackMembers: TeamMemberItem[] = [];
 
 const teamStats = [
   { value: '25+', label: 'Research Scientists', icon: Users },
-  { value: '4', label: 'Specialized Labs', icon: GraduationCap },
+  { value: '4', label: 'Specialized Labs', icon: FlaskConical },
   { value: '50+', label: 'International Papers', icon: BookOpen },
   { value: 'IPCC', label: 'Scientific Contributors', icon: Award },
 ];
 
-export const FacultyDirectoryPage = () => {
+export const TeamDirectoryPage = () => {
   const pageRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -51,95 +52,95 @@ export const FacultyDirectoryPage = () => {
   const [loading, setLoading] = useState(true);
   const [selectedDivision, setSelectedDivision] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [bgImage, setBgImage] = useState<string>('/assets/images/team-hero.png');
+  const [bgImage, setBgImage] = useState<string>(teamHeroImg);
 
-// Helper to generate 2-letter initials for avatar fallback
-const getInitials = (name: string) => {
-  if (!name) return 'WC';
-  const parts = name.replace(/^(Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s+/i, '').trim().split(' ');
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return name.substring(0, 2).toUpperCase();
-};
+  // Helper to generate 2-letter initials for avatar fallback
+  const getInitials = (name: string) => {
+    if (!name) return 'WC';
+    const parts = name.replace(/^(Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s+/i, '').trim().split(' ');
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return name.substring(0, 2).toUpperCase();
+  };
 
-const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
-  const [imgError, setImgError] = useState(false);
+  const TeamMemberCard = ({ member }: { member: TeamMemberItem }) => {
+    const [imgError, setImgError] = useState(false);
 
-  return (
-    <div className="team-card group relative bg-white p-2.5 rounded-[30px] border border-gray-200/90 shadow-lg hover:shadow-2xl transition-all duration-500 flex flex-col justify-between hover:-translate-y-2 opacity-100">
-      {/* Image Container with Studio Background & Gradient Overlay */}
-      <div className="relative h-[340px] w-full rounded-[24px] overflow-hidden bg-[#D2DCDD] flex flex-col justify-end">
-        {member.image && !imgError ? (
-          <img
-            src={member.image}
-            alt={member.name}
-            onError={() => setImgError(true)}
-            className="faculty-portrait-img absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700 filter brightness-95 group-hover:brightness-100 will-change-transform"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#48b302] to-teal-900 text-white font-bold text-4xl flex items-center justify-center">
-            {getInitials(member.name)}
+    return (
+      <div className="team-card group relative bg-white p-2.5 rounded-[30px] border border-gray-200/90 shadow-lg hover:shadow-2xl transition-all duration-500 flex flex-col justify-between hover:-translate-y-2 opacity-100">
+        {/* Image Container with Studio Background & Gradient Overlay */}
+        <div className="relative h-[340px] w-full rounded-[24px] overflow-hidden bg-[#D2DCDD] flex flex-col justify-end">
+          {member.image && !imgError ? (
+            <img
+              src={member.image}
+              alt={member.name}
+              onError={() => setImgError(true)}
+              className="faculty-portrait-img absolute inset-0 w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700 filter brightness-95 group-hover:brightness-100 will-change-transform"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-[#48b302] to-teal-900 text-white font-bold text-4xl flex items-center justify-center">
+              {getInitials(member.name)}
+            </div>
+          )}
+
+          {/* Soft Gradient Overlay at Bottom of Portrait */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#D2DCDD] via-[#D2DCDD]/60 to-transparent opacity-95 group-hover:opacity-90 transition-opacity" />
+
+          {/* Text Overlay Section */}
+          <div className="relative z-10 p-5 pt-12">
+            <div className="flex items-center gap-1.5 mb-1">
+              <h3 className="text-lg font-heading font-bold text-gray-950 leading-snug group-hover:text-[#48b302] transition-colors">
+                {member.name}
+              </h3>
+              <CheckCircle2 className="w-4 h-4 text-[#22c55e] fill-[#22c55e] stroke-white flex-shrink-0" />
+            </div>
+
+            <p className="text-xs text-gray-700 font-medium leading-relaxed line-clamp-2">
+              {member.role}
+            </p>
           </div>
-        )}
-
-        {/* Soft Gradient Overlay at Bottom of Portrait */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#D2DCDD] via-[#D2DCDD]/60 to-transparent opacity-95 group-hover:opacity-90 transition-opacity" />
-
-        {/* Text Overlay Section */}
-        <div className="relative z-10 p-5 pt-12">
-          <div className="flex items-center gap-1.5 mb-1">
-            <h3 className="text-lg font-heading font-bold text-gray-950 leading-snug group-hover:text-[#48b302] transition-colors">
-              {member.name}
-            </h3>
-            <CheckCircle2 className="w-4 h-4 text-[#22c55e] fill-[#22c55e] stroke-white flex-shrink-0" />
-          </div>
-
-          <p className="text-xs text-gray-700 font-medium leading-relaxed line-clamp-2">
-            {member.role}
-          </p>
-        </div>
-      </div>
-
-      {/* Bottom Bar: LinkedIn, X (Twitter) Glowing Buttons & View Bio Pill Button */}
-      <div className="p-3 pt-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 px-1">
-          {/* LinkedIn Glow Button */}
-          <a
-            href={formatExternalUrl(member.social_links?.linkedin || member.social_links?.link || 'https://linkedin.com')}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="LinkedIn Profile"
-            className="group/li relative w-8 h-8 rounded-full bg-[#DFE7EA] flex items-center justify-center transition-all duration-300 hover:bg-[#0077b5] hover:scale-110 hover:shadow-[0_0_12px_#0077b5]"
-          >
-            <svg className="w-4 h-4 fill-current text-gray-700 group-hover/li:text-white transition-colors" viewBox="0 0 24 24">
-              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
-            </svg>
-          </a>
-
-          {/* X (Twitter) Glow Button */}
-          <a
-            href={formatExternalUrl(member.social_links?.twitter || member.social_links?.x || 'https://x.com')}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="X (Twitter) Profile"
-            className="group/x relative w-8 h-8 rounded-full bg-[#DFE7EA] flex items-center justify-center transition-all duration-300 hover:bg-gray-950 hover:scale-110 hover:shadow-[0_0_12px_rgba(0,0,0,0.5)]"
-          >
-            <svg className="w-3.5 h-3.5 fill-current text-gray-700 group-hover/x:text-white transition-colors" viewBox="0 0 24 24">
-              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-            </svg>
-          </a>
         </div>
 
-        <Link
-          to={`/team/${member.slug}`}
-          className="px-4 py-2 rounded-full bg-[#DFE7EA] hover:bg-[#48b302] text-gray-950 hover:text-white font-bold text-xs transition-all shadow-sm flex items-center gap-1 group/btn"
-        >
-          <span>View Bio</span>
-          <span className="text-sm font-bold group-hover/btn:translate-x-0.5 transition-transform">+</span>
-        </Link>
+        {/* Bottom Bar: LinkedIn, X (Twitter) Glowing Buttons & View Bio Pill Button */}
+        <div className="p-3 pt-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 px-1">
+            {/* LinkedIn Glow Button */}
+            <a
+              href={formatExternalUrl(member.social_links?.linkedin || member.social_links?.link || 'https://linkedin.com')}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="LinkedIn Profile"
+              className="group/li relative w-8 h-8 rounded-full bg-[#DFE7EA] flex items-center justify-center transition-all duration-300 hover:bg-[#0077b5] hover:scale-110 hover:shadow-[0_0_12px_#0077b5]"
+            >
+              <svg className="w-4 h-4 fill-current text-gray-700 group-hover/li:text-white transition-colors" viewBox="0 0 24 24">
+                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+              </svg>
+            </a>
+
+            {/* X (Twitter) Glow Button */}
+            <a
+              href={formatExternalUrl(member.social_links?.twitter || member.social_links?.x || 'https://x.com')}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="X (Twitter) Profile"
+              className="group/x relative w-8 h-8 rounded-full bg-[#DFE7EA] flex items-center justify-center transition-all duration-300 hover:bg-gray-950 hover:scale-110 hover:shadow-[0_0_12px_rgba(0,0,0,0.5)]"
+            >
+              <svg className="w-3.5 h-3.5 fill-current text-gray-700 group-hover/x:text-white transition-colors" viewBox="0 0 24 24">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+            </a>
+          </div>
+
+          <Link
+            to={`/team/${member.slug}`}
+            className="px-4 py-2 rounded-full bg-[#DFE7EA] hover:bg-[#48b302] text-gray-950 hover:text-white font-bold text-xs transition-all shadow-sm flex items-center gap-1 group/btn"
+          >
+            <span>View Bio</span>
+            <span className="text-sm font-bold group-hover/btn:translate-x-0.5 transition-transform">+</span>
+          </Link>
+        </div>
       </div>
-    </div>
-  );
-};
+    );
+  };
 
   // Fetch dynamic team members data from Express backend API
   const fetchTeamData = async () => {
@@ -256,7 +257,7 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
   return (
     <>
       <Helmet>
-        <title>Scientific Faculty &amp; Research Team | WenClims</title>
+        <title>Research Team &amp; Climate Scientists | WenClims</title>
         <meta
           name="description"
           content="Meet the climate scientists, atmospheric physicists, hydrologists, and policy experts leading climate attribution research at WenClims."
@@ -291,7 +292,7 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
 
               {/* Heading */}
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white leading-tight mb-6">
-                Climate Research <span className="text-[#00C8C8]">Scientists</span> &amp; Faculty
+                Climate Research <span className="text-[#00C8C8]">Scientists</span> &amp; Team
               </h1>
 
               {/* Subtitle */}
@@ -307,7 +308,7 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
                   className="px-6 py-3.5 bg-[#00C8C8] text-gray-950 font-bold rounded-xl hover:bg-teal-400 transition-all shadow-lg text-sm inline-flex items-center gap-2"
                 >
                   <Users className="w-4 h-4" />
-                  <span>Explore Faculty Directory</span>
+                  <span>Explore Research Team</span>
                 </a>
               </div>
             </div>
@@ -346,10 +347,10 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#48b302] mb-1">
                 <Users className="w-4 h-4" />
-                <span>Multidisciplinary Research Faculty</span>
+                <span>Multidisciplinary Research Team</span>
               </div>
               <h2 className="text-3xl font-heading font-bold text-gray-900">
-                Scientific <span className="text-[#48b302]">Directory</span>
+                Scientists <span className="text-[#48b302]">Directory</span>
               </h2>
             </div>
 
@@ -386,7 +387,7 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
             })}
           </div>
 
-          {/* Team Grid matching reference card layout */}
+          {/* Team Grid */}
           {loading ? (
             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-7">
               {[1, 2, 3, 4].map((i) => (
@@ -400,13 +401,13 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
           ) : filteredMembers.length > 0 ? (
             <div ref={gridRef} className="grid md:grid-cols-2 lg:grid-cols-4 gap-7">
               {filteredMembers.map((member) => (
-                <FacultyCard key={member.id} member={member} />
+                <TeamMemberCard key={member.id} member={member} />
               ))}
             </div>
           ) : (
             <div className="bg-white rounded-3xl p-12 text-center border border-gray-200 max-w-lg mx-auto shadow-sm">
               <Users className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <h3 className="text-lg font-bold text-gray-900 mb-2">No Faculty Members Found</h3>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">No Team Members Found</h3>
               <p className="text-gray-500 text-sm mb-6">
                 No research scientist matched your query &quot;{searchQuery}&quot;.
               </p>
@@ -427,4 +428,4 @@ const FacultyCard = ({ member }: { member: TeamMemberItem }) => {
   );
 };
 
-export default FacultyDirectoryPage;
+export default TeamDirectoryPage;
